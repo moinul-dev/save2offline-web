@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Save2Offline — Universal Media Extractor & Offline Vault</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span> Save2Offline</div>
+    <span class="badge">Zero Server Storage • PWA</span>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: EXTRACTOR -->
+    <section id="tab-extract" class="tab-view active">
+      <h1 class="hero-title">Universal Media Vault</h1>
+      <p class="hero-sub">YouTube, Facebook, Instagram, TikTok, X ও ১,০০০+ সাইট থেকে পাবলিক এবং প্রাইভেট ভিডিও, MP3, GIF ও ক্যারোসেল ফটো সরাসরি অফলাইন ভল্টে সেভ করুন।</p>
+
+      <div class="glass-card">
+        <div class="input-group">
+          <input type="url" id="urlInput" placeholder="যেকোনো পাবলিক বা প্রাইভেট লিংক পেস্ট করুন..." />
+          <button class="btn-primary" id="analyzeBtn" onclick="analyzeLink()">Extract</button>
+        </div>
+
+        <details style="margin-top: 14px;">
+          <summary style="color: var(--muted); font-size: 0.82rem; cursor: pointer;">🔒 Private Video / Login Cookie (Optional)</summary>
+          <textarea id="cookieInput" rows="3" style="width: 100%; margin-top: 10px; font-size: 0.8rem;" placeholder="প্রাইভেট ভিডিও বা মেম্বার-অনলি লিংকের জন্য Netscape cookies.txt পেস্ট করুন (আপনার ব্রাউজারেই লোকালি সেভ থাকবে)..."></textarea>
+        </details>
+      </div>
+
+      <div id="skeletonBox" class="skeleton" style="display: none;"></div>
+      <div id="resultBox" class="glass-card" style="display: none;"></div>
+    </section>
+
+    <!-- TAB 2: OFFLINE VAULT -->
+    <section id="tab-vault" class="tab-view">
+      <h2 class="hero-title">Offline Vault</h2>
+      <p class="hero-sub">ইন্টারনেট ছাড়াই আপনার ডাউনলোড করা ভিডিও এবং অডিও সরাসরি ব্রাউজার স্টোরেজ থেকে চালান।</p>
+      <div id="vaultGrid" class="vault-grid"></div>
+    </section>
+  </main>
+
+  <!-- TAB 3: REELS SWIPE PLAYER -->
+  <div id="reelsContainer" class="reels-container"></div>
+
+  <!-- FLOATING NAVIGATION -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" onclick="switchTab('extract', this)">Extract</button>
+    <button class="nav-btn" onclick="switchTab('vault', this)">Offline Vault</button>
+    <button class="nav-btn" onclick="switchTab('reels', this)">Reels Feed</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
