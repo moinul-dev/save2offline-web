@@ -77,7 +77,7 @@ async function downloadYouTubeClientSide(videoId, mode, quality) {
   if (!data.ok || !data.url) {
     throw new Error(data.error || "YouTube ভিডিও স্ট্রিম পাওয়া যায়নি।");
   }
-  return data.url;
+  return data;
 }
 
 // ২. ট্যাব সুইচিং
@@ -200,14 +200,16 @@ async function downloadMedia(saveOffline) {
 
   try {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
-    const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
+    const safeTitle = currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "video";
+    const filename = `${safeTitle}.${ext}`;
 
-    // YouTube-এ Trim বা GIF না চাইলে সরাসরি CDN থেকে ডাউনলোড হবে (403 হবে না)
+    // YouTube-এ Trim বা GIF না চাইলে সরাসরি Worker Proxy দিয়ে ডাউনলোড হবে (403 হবে না)
     if (currentMedia.isYouTubeDirect && !needsTrimOrGif) {
-      const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
+      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
+      const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
+      const finalUrl = streamInfo.proxied ? proxyUrl : streamInfo.url;
 
       if (saveOffline) {
-        const proxyUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(directStreamUrl)}`;
         const fileRes = await fetch(proxyUrl);
         if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
         const blob = await fileRes.blob();
@@ -225,7 +227,7 @@ async function downloadMedia(saveOffline) {
         };
       } else {
         const a = document.createElement("a");
-        a.href = directStreamUrl;
+        a.href = finalUrl;
         a.download = filename;
         a.target = "_blank";
         a.rel = "noopener";
@@ -234,11 +236,11 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // Trim বা GIF চাইলে Savetube/Oceansaver CDN থেকে পাওয়া MP4 লিংক Render-এর FFmpeg-এ যাবে
+    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
     let targetUrl = currentMedia.originalUrl;
     if (currentMedia.isYouTubeDirect) {
-      const rawYtStream = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
-      targetUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(rawYtStream)}`;
+      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
+      targetUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}`;
     }
 
     const res = await fetch(`${API_BASE}/api/download`, {
