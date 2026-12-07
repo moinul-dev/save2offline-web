@@ -43,128 +43,65 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <div class="app-container">
+  <div class="app-shell">
     <!-- Top Header -->
-    <header class="app-header">
+    <header class="topbar">
       <div class="brand">
-        <div class="logo-badge">S2O</div>
+        <div class="logo-dot">S2O</div>
         <div>
           <h1>Save2Offline</h1>
-          <p class="subtitle">Universal Offline Media Vault</p>
+          <span class="sub">Offline Media Vault & Studio</span>
         </div>
       </div>
-      <div class="header-actions">
-        <button id="installBtn" class="btn-ghost" style="display: none;">Install App</button>
-        <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener" class="btn-tg">Telegram Bot</a>
-      </div>
+      <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener" class="tg-pill">@save2offline_bot</a>
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="tab-bar">
-      <button class="tab-btn active" data-tab="downloader">Downloader</button>
-      <button class="tab-btn" data-tab="vault">Offline Vault <span id="vaultCount" class="badge">0</span></button>
-      <button class="tab-btn" data-tab="reels">Reels Swipe</button>
+    <nav class="nav-tabs">
+      <button class="nav-btn active" onclick="switchTab('extract', this)">Extract</button>
+      <button class="nav-btn" onclick="switchTab('vault', this)">Offline Vault</button>
+      <button class="nav-btn" onclick="switchTab('reels', this)">Reels Feed</button>
     </nav>
 
-    <!-- TAB 1: DOWNLOADER -->
-    <main id="tab-downloader" class="tab-panel active">
-      <section class="card hero-card">
-        <h2>Save Anything for 100% Offline Playback</h2>
-        <p class="muted">Paste a link from YouTube, TikTok, Instagram, Facebook, or X to save HD video, MP3, GIF, or photos directly into your offline vault.</p>
+    <!-- TAB 1: EXTRACT & STUDIO -->
+    <main id="tab-extract" class="tab-view active">
+      <div class="glass-card">
+        <h2>Universal Media Extractor</h2>
+        <p class="hint">Paste any link from YouTube, TikTok, Instagram, Facebook, or X to analyze & save offline.</p>
 
-        <div class="input-group">
-          <input type="url" id="mediaUrl" placeholder="Paste video, reel, story, or photo URL..." autocomplete="off" required>
-          <button id="pasteBtn" type="button" class="btn-secondary">Paste</button>
+        <div class="url-row">
+          <input type="url" id="urlInput" placeholder="Paste video, reel, story, or photo URL..." autocomplete="off">
+          <button id="analyzeBtn" class="btn-primary" onclick="analyzeLink()">Analyze</button>
         </div>
 
-        <div class="options-grid">
-          <div class="option-box">
-            <label for="formatSelect">Format & Quality</label>
-            <select id="formatSelect">
-              <option value="hd">720p HD Video (MP4)</option>
-              <option value="sd">360p Data Saver (MP4)</option>
-              <option value="mp3">MP3 Audio (192kbps)</option>
-              <option value="gif">Animated GIF</option>
-              <option value="img">Photo / Carousel</option>
-            </select>
-          </div>
-          <div class="option-box">
-            <label for="trimInput">Instant Trim (Optional)</label>
-            <input type="text" id="trimInput" placeholder="e.g. 0:10-0:30">
-          </div>
-        </div>
-
-        <details class="advanced-box">
-          <summary>Private / Story Cookie Session (Optional)</summary>
-          <textarea id="cookieInput" rows="3" placeholder="Paste Netscape cookies.txt content only if downloading private posts or stories..."></textarea>
+        <details class="cookie-drawer">
+          <summary>Private / Story Session Cookies (Optional)</summary>
+          <textarea id="cookieInput" rows="3" placeholder="Paste Netscape cookies.txt content for private posts or stories..."></textarea>
         </details>
 
-        <button id="downloadBtn" class="btn-primary">Fetch & Save to Offline Vault</button>
-
-        <!-- Progress & Status Box -->
-        <div id="statusBox" class="status-box" style="display: none;">
-          <div class="status-header">
-            <span id="statusText">Connecting to Save2Offline engine...</span>
-            <span id="statusPercent">0%</span>
-          </div>
-          <div class="progress-track">
-            <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
-          </div>
+        <!-- Loading Skeleton -->
+        <div id="skeletonBox" class="skeleton-box" style="display: none;">
+          <div class="skeleton-line"></div>
+          <div class="skeleton-line short"></div>
         </div>
 
-        <!-- Instant Result Preview -->
-        <div id="resultBox" class="result-box" style="display: none;"></div>
-      </section>
-
-      <section class="features-strip">
-        <div class="feat-item">
-          <strong>Offline IndexedDB</strong>
-          <span>Watch without internet</span>
-        </div>
-        <div class="feat-item">
-          <strong>Instant Trimmer</strong>
-          <span>Cut exact timestamps</span>
-        </div>
-        <div class="feat-item">
-          <strong>Reels Swipe Mode</strong>
-          <span>Vertical offline player</span>
-        </div>
-      </section>
+        <!-- Studio Preview & Download Controls -->
+        <div id="resultBox" class="result-card" style="display: none;"></div>
+      </div>
     </main>
 
     <!-- TAB 2: OFFLINE VAULT -->
-    <section id="tab-vault" class="tab-panel">
-      <div class="vault-toolbar">
-        <h2>Saved Offline Media</h2>
-        <button id="clearVaultBtn" class="btn-danger-sm">Clear All</button>
+    <section id="tab-vault" class="tab-view">
+      <div class="section-head">
+        <h2>Offline Vault (IndexedDB)</h2>
       </div>
-      <div id="vaultList" class="vault-grid">
-        <p class="empty-msg">Your offline vault is empty. Download a video, audio, or photo to store it here.</p>
-      </div>
+      <div id="vaultGrid" class="vault-grid"></div>
     </section>
 
-    <!-- TAB 3: REELS SWIPE PLAYER -->
-    <section id="tab-reels" class="tab-panel">
-      <div id="reelsFeed" class="reels-container">
-        <div class="reels-empty">
-          <h3>No Offline Videos Yet</h3>
-          <p class="muted">Save MP4 videos in the Downloader tab to swipe through them vertically here.</p>
-        </div>
-      </div>
-    </section>
-
-    <footer class="app-footer">
-      <p><strong>Save2Offline</strong> &bull; Built by Md. Moinul Islam &bull; <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener">@save2offline_bot</a></p>
-    </footer>
+    <!-- TAB 3: FULLSCREEN REELS SWIPE PLAYER -->
+    <section id="reelsContainer" class="reels-feed"></section>
   </div>
 
   <script src="app.js"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => {});
-      });
-    }
-  </script>
 </body>
 </html>
