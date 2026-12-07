@@ -71,7 +71,7 @@ async function downloadYouTubeClientSide(videoId, mode, quality) {
   const res = await fetch(`${YT_RELAY_BASE}/extract`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ videoId, mode, quality })
+    body: JSON.stringify({ videoId, mode, quality: quality || 1080 })
   });
   const data = await res.json();
   if (!data.ok || !data.url) {
@@ -184,7 +184,7 @@ function renderPreview(data) {
 // ৫. মিডিয়া ডাউনলোড এবং অফলাইন ভল্টে সেভ
 async function downloadMedia(saveOffline) {
   const mode = document.getElementById("modeSelect").value;
-  const quality = parseInt(document.getElementById("qualitySelect").value);
+  const quality = parseInt(document.getElementById("qualitySelect").value) || 1080;
   const start_time = document.getElementById("startTime").value.trim() || null;
   const end_time = document.getElementById("endTime").value.trim() || null;
   const cookies = document.getElementById("cookieInput").value.trim() || null;
@@ -194,7 +194,7 @@ async function downloadMedia(saveOffline) {
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
   btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif)
-    ? "Extracting YouTube Stream..."
+    ? "Extracting 1080p Stream..."
     : "Processing via FFmpeg...";
   btn.disabled = true;
 
@@ -202,12 +202,12 @@ async function downloadMedia(saveOffline) {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
     const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
 
-    // YouTube-এ Trim বা GIF না চাইলে সরাসরি Relay থেকে দ্রুত ডাউনলোড হবে
+    // YouTube-এ Trim বা GIF না চাইলে সরাসরি Relay থেকে 1080p ডাউনলোড হবে
     if (currentMedia.isYouTubeDirect && !needsTrimOrGif) {
       const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
 
       if (saveOffline) {
-        const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(directStreamUrl)}`;
+        const proxyUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(directStreamUrl)}`;
         const fileRes = await fetch(proxyUrl);
         if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
         const blob = await fileRes.blob();
@@ -234,10 +234,12 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
-    const targetUrl = currentMedia.isYouTubeDirect
-      ? `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(await downloadYouTubeClientSide(currentMedia.videoId, "video", quality))}`
-      : currentMedia.originalUrl;
+    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট ইউজারের বাছাই করা quality (ডিফল্ট 1080p) দিয়েই প্রসেস হবে
+    let targetUrl = currentMedia.originalUrl;
+    if (currentMedia.isYouTubeDirect) {
+      const rawYtStream = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
+      targetUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(rawYtStream)}`;
+    }
 
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
