@@ -1,58 +1,170 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Save2Offline — Universal Media Extractor & Offline Vault</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0b0f19">
+
+  <!-- Primary Google Search & Brand SEO -->
+  <title>Save2Offline - Universal Video, Reels, Photo & MP3 Downloader</title>
+  <meta name="description" content="Save2Offline is a free universal media downloader and offline Reels vault for YouTube, TikTok, Instagram, Facebook, and X. Download HD videos, MP3 audio, GIFs, and carousels.">
+  <meta name="keywords" content="Save2Offline, Save2Offline web, Save2Offline Media Vault, offline video downloader, reels swipe player, Save2Offline app">
+  <meta name="author" content="Md. Moinul Islam">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://save2offline-web.moinulislammohabbat723.workers.dev/">
+
+  <!-- Open Graph / Social Share Metadata -->
+  <meta property="og:site_name" content="Save2Offline">
+  <meta property="og:title" content="Save2Offline - Free Video, Photo & MP3 Downloader">
+  <meta property="og:description" content="Download public & private videos, reels, stories, photos, and MP3s directly to your offline vault with Save2Offline.">
+  <meta property="og:url" content="https://save2offline-web.moinulislammohabbat723.workers.dev/">
+  <meta property="og:type" content="website">
+
+  <!-- Brand Structured Data (JSON-LD) for Google Top Ranking -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Save2Offline",
+    "alternateName": "Save2Offline Media Vault",
+    "url": "https://save2offline-web.moinulislammohabbat723.workers.dev/",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "All",
+    "description": "Universal offline media downloader, trimmer, GIF maker, and Reels swipe player for YouTube, TikTok, Instagram, Facebook, and X.",
+    "author": {
+      "@type": "Person",
+      "name": "Md. Moinul Islam"
+    }
+  }
+  </script>
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand"><span class="brand-dot"></span> Save2Offline</div>
-    <span class="badge">Zero Server Storage • PWA</span>
-  </header>
+  <div class="app-container">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="logo-badge">S2O</div>
+        <div>
+          <h1>Save2Offline</h1>
+          <p class="subtitle">Universal Offline Media Vault</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="installBtn" class="btn-ghost" style="display: none;">Install App</button>
+        <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener" class="btn-tg">Telegram Bot</a>
+      </div>
+    </header>
 
-  <main class="container">
-    <!-- TAB 1: EXTRACTOR -->
-    <section id="tab-extract" class="tab-view active">
-      <h1 class="hero-title">Universal Media Vault</h1>
-      <p class="hero-sub">YouTube, Facebook, Instagram, TikTok, X ও ১,০০০+ সাইট থেকে পাবলিক এবং প্রাইভেট ভিডিও, MP3, GIF ও ক্যারোসেল ফটো সরাসরি অফলাইন ভল্টে সেভ করুন।</p>
+    <!-- Navigation Tabs -->
+    <nav class="tab-bar">
+      <button class="tab-btn active" data-tab="downloader">Downloader</button>
+      <button class="tab-btn" data-tab="vault">Offline Vault <span id="vaultCount" class="badge">0</span></button>
+      <button class="tab-btn" data-tab="reels">Reels Swipe</button>
+    </nav>
 
-      <div class="glass-card">
+    <!-- TAB 1: DOWNLOADER -->
+    <main id="tab-downloader" class="tab-panel active">
+      <section class="card hero-card">
+        <h2>Save Anything for 100% Offline Playback</h2>
+        <p class="muted">Paste a link from YouTube, TikTok, Instagram, Facebook, or X to save HD video, MP3, GIF, or photos directly into your offline vault.</p>
+
         <div class="input-group">
-          <input type="url" id="urlInput" placeholder="যেকোনো পাবলিক বা প্রাইভেট লিংক পেস্ট করুন..." />
-          <button class="btn-primary" id="analyzeBtn" onclick="analyzeLink()">Extract</button>
+          <input type="url" id="mediaUrl" placeholder="Paste video, reel, story, or photo URL..." autocomplete="off" required>
+          <button id="pasteBtn" type="button" class="btn-secondary">Paste</button>
         </div>
 
-        <details style="margin-top: 14px;">
-          <summary style="color: var(--muted); font-size: 0.82rem; cursor: pointer;">🔒 Private Video / Login Cookie (Optional)</summary>
-          <textarea id="cookieInput" rows="3" style="width: 100%; margin-top: 10px; font-size: 0.8rem;" placeholder="প্রাইভেট ভিডিও বা মেম্বার-অনলি লিংকের জন্য Netscape cookies.txt পেস্ট করুন (আপনার ব্রাউজারেই লোকালি সেভ থাকবে)..."></textarea>
-        </details>
-      </div>
+        <div class="options-grid">
+          <div class="option-box">
+            <label for="formatSelect">Format & Quality</label>
+            <select id="formatSelect">
+              <option value="hd">720p HD Video (MP4)</option>
+              <option value="sd">360p Data Saver (MP4)</option>
+              <option value="mp3">MP3 Audio (192kbps)</option>
+              <option value="gif">Animated GIF</option>
+              <option value="img">Photo / Carousel</option>
+            </select>
+          </div>
+          <div class="option-box">
+            <label for="trimInput">Instant Trim (Optional)</label>
+            <input type="text" id="trimInput" placeholder="e.g. 0:10-0:30">
+          </div>
+        </div>
 
-      <div id="skeletonBox" class="skeleton" style="display: none;"></div>
-      <div id="resultBox" class="glass-card" style="display: none;"></div>
-    </section>
+        <details class="advanced-box">
+          <summary>Private / Story Cookie Session (Optional)</summary>
+          <textarea id="cookieInput" rows="3" placeholder="Paste Netscape cookies.txt content only if downloading private posts or stories..."></textarea>
+        </details>
+
+        <button id="downloadBtn" class="btn-primary">Fetch & Save to Offline Vault</button>
+
+        <!-- Progress & Status Box -->
+        <div id="statusBox" class="status-box" style="display: none;">
+          <div class="status-header">
+            <span id="statusText">Connecting to Save2Offline engine...</span>
+            <span id="statusPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Instant Result Preview -->
+        <div id="resultBox" class="result-box" style="display: none;"></div>
+      </section>
+
+      <section class="features-strip">
+        <div class="feat-item">
+          <strong>Offline IndexedDB</strong>
+          <span>Watch without internet</span>
+        </div>
+        <div class="feat-item">
+          <strong>Instant Trimmer</strong>
+          <span>Cut exact timestamps</span>
+        </div>
+        <div class="feat-item">
+          <strong>Reels Swipe Mode</strong>
+          <span>Vertical offline player</span>
+        </div>
+      </section>
+    </main>
 
     <!-- TAB 2: OFFLINE VAULT -->
-    <section id="tab-vault" class="tab-view">
-      <h2 class="hero-title">Offline Vault</h2>
-      <p class="hero-sub">ইন্টারনেট ছাড়াই আপনার ডাউনলোড করা ভিডিও এবং অডিও সরাসরি ব্রাউজার স্টোরেজ থেকে চালান।</p>
-      <div id="vaultGrid" class="vault-grid"></div>
+    <section id="tab-vault" class="tab-panel">
+      <div class="vault-toolbar">
+        <h2>Saved Offline Media</h2>
+        <button id="clearVaultBtn" class="btn-danger-sm">Clear All</button>
+      </div>
+      <div id="vaultList" class="vault-grid">
+        <p class="empty-msg">Your offline vault is empty. Download a video, audio, or photo to store it here.</p>
+      </div>
     </section>
-  </main>
 
-  <!-- TAB 3: REELS SWIPE PLAYER -->
-  <div id="reelsContainer" class="reels-container"></div>
+    <!-- TAB 3: REELS SWIPE PLAYER -->
+    <section id="tab-reels" class="tab-panel">
+      <div id="reelsFeed" class="reels-container">
+        <div class="reels-empty">
+          <h3>No Offline Videos Yet</h3>
+          <p class="muted">Save MP4 videos in the Downloader tab to swipe through them vertically here.</p>
+        </div>
+      </div>
+    </section>
 
-  <!-- FLOATING NAVIGATION -->
-  <nav class="bottom-nav">
-    <button class="nav-btn active" onclick="switchTab('extract', this)">Extract</button>
-    <button class="nav-btn" onclick="switchTab('vault', this)">Offline Vault</button>
-    <button class="nav-btn" onclick="switchTab('reels', this)">Reels Feed</button>
-  </nav>
+    <footer class="app-footer">
+      <p><strong>Save2Offline</strong> &bull; Built by Md. Moinul Islam &bull; <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener">@save2offline_bot</a></p>
+    </footer>
+  </div>
 
   <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
