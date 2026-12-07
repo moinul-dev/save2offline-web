@@ -202,7 +202,7 @@ async function downloadMedia(saveOffline) {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
     const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
 
-    // YouTube-এ Trim বা GIF না চাইলে সরাসরি Relay থেকে 1080p ডাউনলোড হবে
+    // YouTube-এ Trim বা GIF না চাইলে সরাসরি CDN থেকে ডাউনলোড হবে (403 হবে না)
     if (currentMedia.isYouTubeDirect && !needsTrimOrGif) {
       const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
 
@@ -234,7 +234,7 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
+    // Trim বা GIF চাইলে Savetube/Oceansaver CDN থেকে পাওয়া MP4 লিংক Render-এর FFmpeg-এ যাবে
     let targetUrl = currentMedia.originalUrl;
     if (currentMedia.isYouTubeDirect) {
       const rawYtStream = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
