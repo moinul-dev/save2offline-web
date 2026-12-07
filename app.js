@@ -139,7 +139,7 @@ async function analyzeLink() {
   }
 }
 
-// ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার (Trim ও GIF সব ভিডিওতেই থাকবে)
+// ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার
 function renderPreview(data) {
   const box = document.getElementById("resultBox");
   const resOptions = data.resolutions.map(r => `<option value="${r}">${r}p HD</option>`).join("");
@@ -207,7 +207,8 @@ async function downloadMedia(saveOffline) {
       const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
 
       if (saveOffline) {
-        const fileRes = await fetch(directStreamUrl);
+        const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(directStreamUrl)}`;
+        const fileRes = await fetch(proxyUrl);
         if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
         const blob = await fileRes.blob();
         const tx = db.transaction("media", "readwrite");
@@ -233,9 +234,9 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম বা Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
+    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
     const targetUrl = currentMedia.isYouTubeDirect
-      ? await downloadYouTubeClientSide(currentMedia.videoId, "video", quality)
+      ? `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(await downloadYouTubeClientSide(currentMedia.videoId, "video", quality))}`
       : currentMedia.originalUrl;
 
     const res = await fetch(`${API_BASE}/api/download`, {
