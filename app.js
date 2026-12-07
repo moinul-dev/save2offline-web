@@ -3,7 +3,7 @@ const API_BASE = "https://save2offline-api.onrender.com";
 let currentMedia = null;
 let db = null;
 
-// ১. IndexedDB ইনিশিয়ালাইজ (অফলাইন ভল্টের জন্য)
+// ১. IndexedDB ইনিশিয়ালাইজ (অফলাইন ভল্টের জন্য)
 const request = indexedDB.open("Save2OfflineDB", 1);
 request.onupgradeneeded = (e) => {
   db = e.target.result;
@@ -21,6 +21,107 @@ document.getElementById("cookieInput").value = localStorage.getItem("s2o_cookies
 document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
+
+// YouTube Helper Functions (ইউজারের ব্রাউজার থেকে সরাসরি YouTube হ্যান্ডেল করবে)
+function isYouTubeUrl(url) {
+  return /(?:youtube\.com|youtu\.be)/i.test(url);
+}
+
+function extractYouTubeId(url) {
+  const m = url.match(/(?:v=|\/shorts\/|youtu\.be\/|\/embed\/|\/live\/)([0-9A-Za-z_-]{11})/);
+  return m ? m[1] : null;
+}
+
+async function analyzeYouTubeClientSide(url) {
+  const videoId = extractYouTubeId(url);
+  if (!videoId) throw new Error("সঠিক YouTube ভিডিও লিংক দিন।");
+
+  let title = "YouTube Video";
+  let uploader = "YouTube";
+  let thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+  try {
+    const oeRes = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`);
+    if (oeRes.ok) {
+      const oe = await oeRes.json();
+      title = oe.title || title;
+      uploader = oe.author_name || uploader;
+      thumbnail = oe.thumbnail_url || thumbnail;
+    }
+  } catch (_) {}
+
+  return {
+    status: "success",
+    title,
+    uploader,
+    platform: "YouTube",
+    duration: 0,
+    thumbnail,
+    resolutions: [1080, 720, 480, 360],
+    is_carousel: false,
+    carousel: [],
+    direct_url: "",
+    isYouTubeDirect: true,
+    videoId
+  };
+}
+
+async function downloadYouTubeClientSide(videoId, mode, quality) {
+  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+  // লেয়ার ১: ব্রাউজার থেকে সরাসরি Cobalt / Invidious পাবলিক এপিআই
+  const cobaltEndpoints = [
+    "https://api.cobalt.tools/",
+    "https://cobalt-api.kwiatekmiki.com/",
+    "https://cobalt.canine.tools/"
+  ];
+
+  for (const endpoint of cobaltEndpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          url: watchUrl,
+          videoQuality: String(quality || 1080),
+          downloadMode: mode === "audio" ? "audio" : "auto",
+          audioFormat: "mp3",
+          filenameStyle: "basic"
+        })
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const streamUrl = data.url || (data.picker && data.picker[0]?.url);
+      if (streamUrl && streamUrl.startsWith("http")) {
+        return streamUrl;
+      }
+    } catch (_) {}
+  }
+
+  // লেয়ার ২: ইউজারের নিজস্ব আইপি থেকে রেসিডেনশিয়াল প্রক্সি এক্সট্রাকশন (Oceansaver)
+  const fmt = mode === "audio" ? "mp3" : String(quality || 720);
+  const initRes = await fetch(
+    `https://p.oceansaver.in/ajax/download.php?copyright=0&format=${fmt}&url=${encodeURIComponent(watchUrl)}`
+  );
+  const initData = await initRes.json();
+  if (!initData?.success || !initData?.id) {
+    throw new Error("YouTube ভিডিও স্ট্রিম তৈরি করা যায়নি, একটু পর আবার চেষ্টা করুন।");
+  }
+
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const progRes = await fetch(`https://p.oceansaver.in/ajax/progress.php?id=${initData.id}`);
+    const progData = await progRes.json();
+    if (progData?.download_url && progData.download_url.startsWith("http")) {
+      return progData.download_url;
+    }
+  }
+
+  throw new Error("ভিডিও প্রসেস হতে বেশি সময় লাগছে, আবার চেষ্টা করুন।");
+}
 
 // ২. ট্যাব সুইচিং
 function switchTab(tab, btn) {
@@ -45,7 +146,7 @@ function switchTab(tab, btn) {
 async function analyzeLink() {
   const url = document.getElementById("urlInput").value.trim();
   const cookies = document.getElementById("cookieInput").value.trim();
-  if (!url) return alert("দয়া করে একটি লিংক পেস্ট করুন।");
+  if (!url) return alert("দয়া করে একটি লিংক পেস্ট করুন।");
 
   const btn = document.getElementById("analyzeBtn");
   const skeleton = document.getElementById("skeletonBox");
@@ -56,13 +157,22 @@ async function analyzeLink() {
   resultBox.style.display = "none";
 
   try {
+    // YouTube হলে সরাসরি ব্রাউজার থেকে অ্যানালাইজ (Render-এ যাবে না)
+    if (isYouTubeUrl(url)) {
+      const ytData = await analyzeYouTubeClientSide(url);
+      currentMedia = { ...ytData, originalUrl: url };
+      renderPreview(ytData);
+      return;
+    }
+
+    // বাকি সব প্ল্যাটফর্ম (Facebook, Instagram, TikTok, X) আগের মতোই Render দিয়ে চলবে
     const res = await fetch(`${API_BASE}/api/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, cookies: cookies || null })
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "লিংক প্রসেস করা যায়নি");
+    if (!res.ok) throw new Error(data.detail || "লিংক প্রসেস করা যায়নি");
 
     currentMedia = { ...data, originalUrl: url };
     renderPreview(data);
@@ -86,6 +196,18 @@ function renderPreview(data) {
     </div>`;
   }
 
+  const trimFields = data.isYouTubeDirect
+    ? ""
+    : `<input type="text" id="startTime" placeholder="Trim Start (00:00:05)" />
+       <input type="text" id="endTime" placeholder="Trim End (00:00:20)" />`;
+
+  const modeOptions = data.isYouTubeDirect
+    ? `<option value="video">MP4 Video (With Audio)</option>
+       <option value="audio">MP3 Audio (320kbps)</option>`
+    : `<option value="video">MP4 Video (With Audio)</option>
+       <option value="audio">MP3 Audio (320kbps)</option>
+       <option value="gif">Animated GIF</option>`;
+
   box.innerHTML = `
     <div class="preview-grid">
       <img class="thumb" src="${data.thumbnail}" alt="Thumbnail" />
@@ -97,14 +219,9 @@ function renderPreview(data) {
     </div>
 
     <div class="controls-row">
-      <select id="modeSelect">
-        <option value="video">MP4 Video (With Audio)</option>
-        <option value="audio">MP3 Audio (320kbps)</option>
-        <option value="gif">Animated GIF</option>
-      </select>
+      <select id="modeSelect">${modeOptions}</select>
       <select id="qualitySelect">${resOptions}</select>
-      <input type="text" id="startTime" placeholder="Trim Start (00:00:05)" />
-      <input type="text" id="endTime" placeholder="Trim End (00:00:20)" />
+      ${trimFields}
     </div>
 
     <div class="action-bar">
@@ -116,20 +233,57 @@ function renderPreview(data) {
   box.style.display = "block";
 }
 
-// ৫. মিডিয়া ডাউনলোড এবং অফলাইন ভল্টে সেভ
+// ৫. মিডিয়া ডাউনলোড এবং অফলাইন ভল্টে সেভ
 async function downloadMedia(saveOffline) {
   const mode = document.getElementById("modeSelect").value;
   const quality = parseInt(document.getElementById("qualitySelect").value);
-  const start_time = document.getElementById("startTime").value.trim() || null;
-  const end_time = document.getElementById("endTime").value.trim() || null;
+  const startEl = document.getElementById("startTime");
+  const endEl = document.getElementById("endTime");
+  const start_time = startEl ? (startEl.value.trim() || null) : null;
+  const end_time = endEl ? (endEl.value.trim() || null) : null;
   const cookies = document.getElementById("cookieInput").value.trim() || null;
 
   const btn = saveOffline ? document.getElementById("saveVaultBtn") : document.getElementById("directDlBtn");
   const oldText = btn.innerText;
-  btn.innerText = "Processing via FFmpeg...";
+  btn.innerText = currentMedia.isYouTubeDirect ? "Extracting YouTube Stream..." : "Processing via FFmpeg...";
   btn.disabled = true;
 
   try {
+    const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
+    const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
+
+    // YouTube হলে সরাসরি ব্রাউজার থেকে ডাউনলোড/ভল্ট সেভ
+    if (currentMedia.isYouTubeDirect) {
+      const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
+
+      if (saveOffline) {
+        const fileRes = await fetch(directStreamUrl);
+        if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
+        const blob = await fileRes.blob();
+        const tx = db.transaction("media", "readwrite");
+        tx.objectStore("media").add({
+          title: currentMedia.title,
+          platform: "YouTube",
+          type: mode,
+          blob: blob,
+          createdAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          if (navigator.vibrate) navigator.vibrate(15);
+          alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+        };
+      } else {
+        const a = document.createElement("a");
+        a.href = directStreamUrl;
+        a.download = filename;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.click();
+      }
+      return;
+    }
+
+    // বাকি সব প্ল্যাটফর্ম আগের মতোই Render দিয়ে চলবে
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -141,12 +295,10 @@ async function downloadMedia(saveOffline) {
 
     if (!res.ok) {
       const err = await res.json();
-      throw new Error(err.detail || "ডাউনলোড ব্যর্থ হয়েছে");
+      throw new Error(err.detail || "ডাউনলোড ব্যর্থ হয়েছে");
     }
 
     const blob = await res.blob();
-    const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
-    const filename = `${currentMedia.title.slice(0, 40)}.${ext}`;
 
     if (saveOffline) {
       const tx = db.transaction("media", "readwrite");
@@ -159,7 +311,7 @@ async function downloadMedia(saveOffline) {
       });
       tx.oncomplete = () => {
         if (navigator.vibrate) navigator.vibrate(15);
-        alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+        alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
       };
     } else {
       const a = document.createElement("a");
@@ -215,7 +367,7 @@ function deleteVaultItem(id) {
   tx.oncomplete = () => renderVault();
 }
 
-// ৭. TikTok/Reels সোয়াইপ প্লেয়ার ইঞ্জিন
+// ৭. TikTok/Reels সোয়াইপ প্লেয়ার ইঞ্জিন
 function renderReels() {
   const container = document.getElementById("reelsContainer");
   const tx = db.transaction("media", "readonly");
