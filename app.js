@@ -22,7 +22,7 @@ document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
 
-// YouTube Helper Functions (ইউজারের ব্রাউজার থেকে সরাসরি YouTube হ্যান্ডেল করবে)
+// YouTube Helper Functions
 function isYouTubeUrl(url) {
   return /(?:youtube\.com|youtu\.be)/i.test(url);
 }
@@ -69,7 +69,6 @@ async function analyzeYouTubeClientSide(url) {
 async function downloadYouTubeClientSide(videoId, mode, quality) {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
 
-  // লেয়ার ১: ব্রাউজার থেকে সরাসরি Cobalt / Invidious পাবলিক এপিআই
   const cobaltEndpoints = [
     "https://api.cobalt.tools/",
     "https://cobalt-api.kwiatekmiki.com/",
@@ -101,7 +100,6 @@ async function downloadYouTubeClientSide(videoId, mode, quality) {
     } catch (_) {}
   }
 
-  // লেয়ার ২: ইউজারের নিজস্ব আইপি থেকে রেসিডেনশিয়াল প্রক্সি এক্সট্রাকশন (Oceansaver)
   const fmt = mode === "audio" ? "mp3" : String(quality || 720);
   const initRes = await fetch(
     `https://p.oceansaver.in/ajax/download.php?copyright=0&format=${fmt}&url=${encodeURIComponent(watchUrl)}`
@@ -157,7 +155,6 @@ async function analyzeLink() {
   resultBox.style.display = "none";
 
   try {
-    // YouTube হলে সরাসরি ব্রাউজার থেকে অ্যানালাইজ (Render-এ যাবে না)
     if (isYouTubeUrl(url)) {
       const ytData = await analyzeYouTubeClientSide(url);
       currentMedia = { ...ytData, originalUrl: url };
@@ -165,7 +162,6 @@ async function analyzeLink() {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম (Facebook, Instagram, TikTok, X) আগের মতোই Render দিয়ে চলবে
     const res = await fetch(`${API_BASE}/api/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -184,7 +180,7 @@ async function analyzeLink() {
   }
 }
 
-// ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার
+// ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার (Trim ও GIF সব ভিডিওতেই থাকবে)
 function renderPreview(data) {
   const box = document.getElementById("resultBox");
   const resOptions = data.resolutions.map(r => `<option value="${r}">${r}p HD</option>`).join("");
@@ -195,18 +191,6 @@ function renderPreview(data) {
       ${data.carousel.map(c => `<a href="${c.url}" target="_blank" class="btn-secondary">Slide ${c.index} (${c.type})</a>`).join("")}
     </div>`;
   }
-
-  const trimFields = data.isYouTubeDirect
-    ? ""
-    : `<input type="text" id="startTime" placeholder="Trim Start (00:00:05)" />
-       <input type="text" id="endTime" placeholder="Trim End (00:00:20)" />`;
-
-  const modeOptions = data.isYouTubeDirect
-    ? `<option value="video">MP4 Video (With Audio)</option>
-       <option value="audio">MP3 Audio (320kbps)</option>`
-    : `<option value="video">MP4 Video (With Audio)</option>
-       <option value="audio">MP3 Audio (320kbps)</option>
-       <option value="gif">Animated GIF</option>`;
 
   box.innerHTML = `
     <div class="preview-grid">
@@ -219,9 +203,14 @@ function renderPreview(data) {
     </div>
 
     <div class="controls-row">
-      <select id="modeSelect">${modeOptions}</select>
+      <select id="modeSelect">
+        <option value="video">MP4 Video (With Audio)</option>
+        <option value="audio">MP3 Audio (320kbps)</option>
+        <option value="gif">Animated GIF</option>
+      </select>
       <select id="qualitySelect">${resOptions}</select>
-      ${trimFields}
+      <input type="text" id="startTime" placeholder="Trim Start (00:00:05)" />
+      <input type="text" id="endTime" placeholder="Trim End (00:00:20)" />
     </div>
 
     <div class="action-bar">
@@ -237,23 +226,25 @@ function renderPreview(data) {
 async function downloadMedia(saveOffline) {
   const mode = document.getElementById("modeSelect").value;
   const quality = parseInt(document.getElementById("qualitySelect").value);
-  const startEl = document.getElementById("startTime");
-  const endEl = document.getElementById("endTime");
-  const start_time = startEl ? (startEl.value.trim() || null) : null;
-  const end_time = endEl ? (endEl.value.trim() || null) : null;
+  const start_time = document.getElementById("startTime").value.trim() || null;
+  const end_time = document.getElementById("endTime").value.trim() || null;
   const cookies = document.getElementById("cookieInput").value.trim() || null;
 
   const btn = saveOffline ? document.getElementById("saveVaultBtn") : document.getElementById("directDlBtn");
   const oldText = btn.innerText;
-  btn.innerText = currentMedia.isYouTubeDirect ? "Extracting YouTube Stream..." : "Processing via FFmpeg...";
+  const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
+
+  btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif)
+    ? "Extracting YouTube Stream..."
+    : "Processing via FFmpeg...";
   btn.disabled = true;
 
   try {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
     const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
 
-    // YouTube হলে সরাসরি ব্রাউজার থেকে ডাউনলোড/ভল্ট সেভ
-    if (currentMedia.isYouTubeDirect) {
+    // YouTube-এ Trim বা GIF না চাইলে সরাসরি ব্রাউজার থেকে দ্রুত ডাউনলোড হবে
+    if (currentMedia.isYouTubeDirect && !needsTrimOrGif) {
       const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
 
       if (saveOffline) {
@@ -283,12 +274,16 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম আগের মতোই Render দিয়ে চলবে
+    // বাকি সব প্ল্যাটফর্ম বা Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
+    const targetUrl = currentMedia.isYouTubeDirect
+      ? await downloadYouTubeClientSide(currentMedia.videoId, "video", quality)
+      : currentMedia.originalUrl;
+
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url: currentMedia.originalUrl,
+        url: targetUrl,
         mode, quality, start_time, end_time, cookies
       })
     });
