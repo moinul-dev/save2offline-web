@@ -1,4 +1,5 @@
 const API_BASE = "https://save2offline-api.onrender.com";
+const YT_RELAY_BASE = "https://save2offline-yt-relay.moinulislammohabbat723.workers.dev";
 
 let currentMedia = null;
 let db = null;
@@ -67,58 +68,16 @@ async function analyzeYouTubeClientSide(url) {
 }
 
 async function downloadYouTubeClientSide(videoId, mode, quality) {
-  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-
-  const cobaltEndpoints = [
-    "https://api.cobalt.tools/",
-    "https://cobalt-api.kwiatekmiki.com/",
-    "https://cobalt.canine.tools/"
-  ];
-
-  for (const endpoint of cobaltEndpoints) {
-    try {
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Accept": "application/json",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          url: watchUrl,
-          videoQuality: String(quality || 1080),
-          downloadMode: mode === "audio" ? "audio" : "auto",
-          audioFormat: "mp3",
-          filenameStyle: "basic"
-        })
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const streamUrl = data.url || (data.picker && data.picker[0]?.url);
-      if (streamUrl && streamUrl.startsWith("http")) {
-        return streamUrl;
-      }
-    } catch (_) {}
+  const res = await fetch(`${YT_RELAY_BASE}/extract`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ videoId, mode, quality })
+  });
+  const data = await res.json();
+  if (!data.ok || !data.url) {
+    throw new Error(data.error || "YouTube ভিডিও স্ট্রিম পাওয়া যায়নি।");
   }
-
-  const fmt = mode === "audio" ? "mp3" : String(quality || 720);
-  const initRes = await fetch(
-    `https://p.oceansaver.in/ajax/download.php?copyright=0&format=${fmt}&url=${encodeURIComponent(watchUrl)}`
-  );
-  const initData = await initRes.json();
-  if (!initData?.success || !initData?.id) {
-    throw new Error("YouTube ভিডিও স্ট্রিম তৈরি করা যায়নি, একটু পর আবার চেষ্টা করুন।");
-  }
-
-  for (let i = 0; i < 20; i++) {
-    await new Promise((r) => setTimeout(r, 1500));
-    const progRes = await fetch(`https://p.oceansaver.in/ajax/progress.php?id=${initData.id}`);
-    const progData = await progRes.json();
-    if (progData?.download_url && progData.download_url.startsWith("http")) {
-      return progData.download_url;
-    }
-  }
-
-  throw new Error("ভিডিও প্রসেস হতে বেশি সময় লাগছে, আবার চেষ্টা করুন।");
+  return data.url;
 }
 
 // ২. ট্যাব সুইচিং
@@ -243,7 +202,7 @@ async function downloadMedia(saveOffline) {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
     const filename = `${currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40)}.${ext}`;
 
-    // YouTube-এ Trim বা GIF না চাইলে সরাসরি ব্রাউজার থেকে দ্রুত ডাউনলোড হবে
+    // YouTube-এ Trim বা GIF না চাইলে সরাসরি Relay থেকে দ্রুত ডাউনলোড হবে
     if (currentMedia.isYouTubeDirect && !needsTrimOrGif) {
       const directStreamUrl = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
 
