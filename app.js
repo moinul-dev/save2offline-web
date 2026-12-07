@@ -194,7 +194,7 @@ async function downloadMedia(saveOffline) {
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
   btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif)
-    ? "Extracting 1080p Stream..."
+    ? `Extracting ${quality}p Stream...`
     : "Processing via FFmpeg...";
   btn.disabled = true;
 
@@ -234,7 +234,7 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট ইউজারের বাছাই করা quality (ডিফল্ট 1080p) দিয়েই প্রসেস হবে
+    // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
     let targetUrl = currentMedia.originalUrl;
     if (currentMedia.isYouTubeDirect) {
       const rawYtStream = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
