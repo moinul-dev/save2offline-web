@@ -1,4 +1,4 @@
-const CACHE_NAME = "save2offline-v7";
+const CACHE_NAME = "save2offline-v8";
 const ASSETS = [
   "./",
   "./index.html",
