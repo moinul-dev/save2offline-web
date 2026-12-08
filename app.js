@@ -33,10 +33,6 @@ function isYouTubeUrl(url) {
   return /(?:youtube\.com|youtu\.be)/i.test(url);
 }
 
-function isYouTubeShortsUrl(url) {
-  return /youtube\.com\/shorts\//i.test(url);
-}
-
 function extractYouTubeId(url) {
   const m = url.match(/(?:v=|\/shorts\/|youtu\.be\/|\/embed\/|\/live\/)([0-9A-Za-z_-]{11})/);
   return m ? m[1] : null;
@@ -72,7 +68,6 @@ async function analyzeYouTubeClientSide(url) {
     carousel: [],
     direct_url: "",
     isYouTubeDirect: true,
-    isShorts: isYouTubeShortsUrl(url),
     videoId
   };
 }
@@ -81,7 +76,7 @@ async function downloadYouTubeClientSide(videoId, mode, quality) {
   const res = await fetch(`${YT_RELAY_BASE}/extract`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ videoId, mode, quality: quality || 1080 })
+    body: JSON.stringify({ videoId, mode, quality: quality || 720 })
   });
   const data = await res.json();
   if (!data.ok || !data.url) {
@@ -152,7 +147,7 @@ async function analyzeLink() {
 // ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার
 function renderPreview(data) {
   const box = document.getElementById("resultBox");
-  const resOptions = data.resolutions.map(r => `<option value="${r}">${r}p HD</option>`).join("");
+  const resOptions = data.resolutions.map(r => `<option value="${r}" ${r === 720 ? "selected" : ""}>${r}p HD</option>`).join("");
 
   let carouselHtml = "";
   if (data.is_carousel) {
@@ -194,7 +189,7 @@ function renderPreview(data) {
 // ৫. মিডিয়া ডাউনলোড এবং অফলাইন ভল্টে সেভ
 async function downloadMedia(saveOffline) {
   const mode = document.getElementById("modeSelect").value;
-  const quality = parseInt(document.getElementById("qualitySelect").value) || 1080;
+  const quality = parseInt(document.getElementById("qualitySelect").value) || 720;
   const start_time = document.getElementById("startTime").value.trim() || null;
   const end_time = document.getElementById("endTime").value.trim() || null;
   const cookies = document.getElementById("cookieInput").value.trim() || null;
@@ -203,49 +198,100 @@ async function downloadMedia(saveOffline) {
   const oldText = btn.innerText;
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
-  btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif && !currentMedia.isShorts)
-    ? `Extracting ${quality}p Stream...`
-    : "Merging Video + Audio...";
+  btn.innerText = "Extracting Stream...";
   btn.disabled = true;
 
   try {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
     const safeTitle = currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "video";
-    const filename = `${safeTitle}.${ext}`;
+    const filename = `${safeTitle}${needsTrimOrGif ? "_trimmed" : ""}.${ext}`;
 
-    // শুধুমাত্র সাধারণ লম্বা YouTube ভিডিও (Trim/GIF/Shorts ছাড়া) দ্রুত Worker দিয়ে নামাবে
-    if (currentMedia.isYouTubeDirect && !needsTrimOrGif && !currentMedia.isShorts) {
-      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
+    if (currentMedia.isYouTubeDirect) {
+      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode === "gif" ? "video" : mode, quality);
       const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
 
+      // সাধারণ ডাউনলোড (Trim/GIF ছাড়া)
+      if (!needsTrimOrGif) {
+        if (saveOffline) {
+          btn.innerText = "Saving to Vault...";
+          let fileRes = await fetch(streamInfo.url).catch(() => null);
+          if (!fileRes || !fileRes.ok) fileRes = await fetch(proxyUrl);
+          if (!fileRes || !fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
+
+          const blob = await fileRes.blob();
+          const tx = db.transaction("media", "readwrite");
+          tx.objectStore("media").add({
+            title: currentMedia.title,
+            platform: "YouTube",
+            type: mode,
+            blob: blob,
+            createdAt: Date.now()
+          });
+          tx.oncomplete = () => {
+            if (navigator.vibrate) navigator.vibrate(15);
+            alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+          };
+        } else {
+          const a = document.createElement("a");
+          a.href = proxyUrl;
+          a.download = filename;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.click();
+        }
+        return;
+      }
+
+      // YouTube Trim বা GIF হলে ব্রাউজার থেকে ফাইলটি নিয়ে FFmpeg-এ পাঠিয়ে কেটে নেবে (কোনো 403 হবে না)
+      btn.innerText = "Fetching Video for Trim...";
+      let rawRes = await fetch(streamInfo.url).catch(() => null);
+      if (!rawRes || !rawRes.ok) rawRes = await fetch(proxyUrl);
+      if (!rawRes || !rawRes.ok) throw new Error("ট্রিম করার জন্য ভিডিও স্ট্রিম ডাউনলোড করা যায়নি।");
+
+      const rawBlob = await rawRes.blob();
+      btn.innerText = "Trimming via FFmpeg...";
+
+      const form = new FormData();
+      form.append("file", rawBlob, "source.mp4");
+      form.append("mode", mode);
+      if (start_time) form.append("start_time", start_time);
+      if (end_time) form.append("end_time", end_time);
+
+      const trimRes = await fetch(`${API_BASE}/api/process-upload`, {
+        method: "POST",
+        body: form
+      });
+
+      if (!trimRes.ok) {
+        const err = await trimRes.json();
+        throw new Error(err.detail || "ট্রিম ব্যর্থ হয়েছে");
+      }
+
+      const trimmedBlob = await trimRes.blob();
       if (saveOffline) {
-        const fileRes = await fetch(proxyUrl);
-        if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
-        const blob = await fileRes.blob();
         const tx = db.transaction("media", "readwrite");
         tx.objectStore("media").add({
-          title: currentMedia.title,
+          title: currentMedia.title + " (Trimmed)",
           platform: "YouTube",
           type: mode,
-          blob: blob,
+          blob: trimmedBlob,
           createdAt: Date.now()
         });
         tx.oncomplete = () => {
           if (navigator.vibrate) navigator.vibrate(15);
-          alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+          alert("ট্রিম করা ভিডিও Offline Vault-এ সেভ হয়েছে!");
         };
       } else {
         const a = document.createElement("a");
-        a.href = proxyUrl;
+        a.href = URL.createObjectURL(trimmedBlob);
         a.download = filename;
-        a.target = "_blank";
-        a.rel = "noopener";
         a.click();
       }
       return;
     }
 
-    // YouTube Shorts (100% সাউন্ডের জন্য) + YouTube Trim + বাকি সব প্ল্যাটফর্ম FFmpeg ব্যাকএন্ডে যাবে
+    // বাকি সব প্ল্যাটফর্ম (Facebook, Instagram, TikTok, X) আগের মতোই চলবে
+    btn.innerText = "Processing via FFmpeg...";
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
