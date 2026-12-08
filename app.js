@@ -85,6 +85,18 @@ async function downloadYouTubeClientSide(videoId, mode, quality) {
   return data;
 }
 
+async function fetchStreamBlob(rawUrl, ua, filename) {
+  const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(rawUrl)}&ua=${encodeURIComponent(ua || "")}&name=${encodeURIComponent(filename)}`;
+  let res = await fetch(rawUrl).catch(() => null);
+  if (!res || !res.ok) {
+    res = await fetch(proxyUrl);
+  }
+  if (!res || !res.ok) {
+    throw new Error("স্ট্রিম ফাইলটি রিড করা যায়নি।");
+  }
+  return await res.blob();
+}
+
 // ২. ট্যাব সুইচিং
 function switchTab(tab, btn) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -203,22 +215,19 @@ async function downloadMedia(saveOffline) {
 
   try {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
-    const safeTitle = currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "video";
-    const filename = `${safeTitle}${needsTrimOrGif ? "_trimmed" : ""}.${ext}`;
+    const asciiSafe = currentMedia.title.replace(/[^\x20-\x7E]/g, "").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 40) || "Save2Offline_Video";
+    const filename = `${asciiSafe}${needsTrimOrGif ? "_trimmed" : ""}.${ext}`;
 
     if (currentMedia.isYouTubeDirect) {
       const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode === "gif" ? "video" : mode, quality);
-      const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
+      const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
+      const needsAudioMerge = Boolean(streamInfo.audioUrl && mode === "video");
 
-      // সাধারণ ডাউনলোড (Trim/GIF ছাড়া)
-      if (!needsTrimOrGif) {
+      // যদি একসাথে সাউন্ডযুক্ত স্ট্রিম হয় এবং Trim/GIF না থাকে, তবে দ্রুত ডাউনলোড বা ভল্টে সেভ হবে
+      if (!needsTrimOrGif && !needsAudioMerge) {
         if (saveOffline) {
           btn.innerText = "Saving to Vault...";
-          let fileRes = await fetch(streamInfo.url).catch(() => null);
-          if (!fileRes || !fileRes.ok) fileRes = await fetch(proxyUrl);
-          if (!fileRes || !fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
-
-          const blob = await fileRes.blob();
+          const blob = await fetchStreamBlob(streamInfo.url, streamInfo.ua, filename);
           const tx = db.transaction("media", "readwrite");
           tx.objectStore("media").add({
             title: currentMedia.title,
@@ -242,21 +251,22 @@ async function downloadMedia(saveOffline) {
         return;
       }
 
-      // YouTube Trim বা GIF হলে ব্রাউজার থেকে ফাইলটি নিয়ে FFmpeg-এ পাঠিয়ে কেটে নেবে (কোনো 403 হবে না)
-      btn.innerText = "Fetching Video for Trim...";
-      let rawRes = await fetch(streamInfo.url).catch(() => null);
-      if (!rawRes || !rawRes.ok) rawRes = await fetch(proxyUrl);
-      if (!rawRes || !rawRes.ok) throw new Error("ট্রিম করার জন্য ভিডিও স্ট্রিম ডাউনলোড করা যায়নি।");
-
-      const rawBlob = await rawRes.blob();
-      btn.innerText = "Trimming via FFmpeg...";
+      // যদি আলাদা অডিও মার্জ করতে হয় (Shorts সাউন্ড) অথবা Trim/GIF থাকে, তবে FFmpeg-এ পাঠাবে
+      btn.innerText = needsAudioMerge ? "Fetching Video & Audio..." : "Fetching Video for Trim...";
+      const rawVideoBlob = await fetchStreamBlob(streamInfo.url, streamInfo.ua, "video.mp4");
 
       const form = new FormData();
-      form.append("file", rawBlob, "source.mp4");
+      form.append("file", rawVideoBlob, "source.mp4");
       form.append("mode", mode);
       if (start_time) form.append("start_time", start_time);
       if (end_time) form.append("end_time", end_time);
 
+      if (needsAudioMerge) {
+        const rawAudioBlob = await fetchStreamBlob(streamInfo.audioUrl, streamInfo.ua, "audio.m4a");
+        form.append("audio_file", rawAudioBlob, "audio.m4a");
+      }
+
+      btn.innerText = "Processing via FFmpeg...";
       const trimRes = await fetch(`${API_BASE}/api/process-upload`, {
         method: "POST",
         body: form
@@ -264,26 +274,26 @@ async function downloadMedia(saveOffline) {
 
       if (!trimRes.ok) {
         const err = await trimRes.json();
-        throw new Error(err.detail || "ট্রিম ব্যর্থ হয়েছে");
+        throw new Error(err.detail || "প্রসেসিং ব্যর্থ হয়েছে");
       }
 
-      const trimmedBlob = await trimRes.blob();
+      const finalBlob = await trimRes.blob();
       if (saveOffline) {
         const tx = db.transaction("media", "readwrite");
         tx.objectStore("media").add({
-          title: currentMedia.title + " (Trimmed)",
+          title: currentMedia.title + (needsTrimOrGif ? " (Trimmed)" : ""),
           platform: "YouTube",
           type: mode,
-          blob: trimmedBlob,
+          blob: finalBlob,
           createdAt: Date.now()
         });
         tx.oncomplete = () => {
           if (navigator.vibrate) navigator.vibrate(15);
-          alert("ট্রিম করা ভিডিও Offline Vault-এ সেভ হয়েছে!");
+          alert("সফলভাবে Offline Vault-এ সেভ হয়েছে!");
         };
       } else {
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(trimmedBlob);
+        a.href = URL.createObjectURL(finalBlob);
         a.download = filename;
         a.click();
       }
