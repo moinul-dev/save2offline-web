@@ -33,6 +33,10 @@ function isYouTubeUrl(url) {
   return /(?:youtube\.com|youtu\.be)/i.test(url);
 }
 
+function isYouTubeShortsUrl(url) {
+  return /youtube\.com\/shorts\//i.test(url);
+}
+
 function extractYouTubeId(url) {
   const m = url.match(/(?:v=|\/shorts\/|youtu\.be\/|\/embed\/|\/live\/)([0-9A-Za-z_-]{11})/);
   return m ? m[1] : null;
@@ -68,18 +72,21 @@ async function analyzeYouTubeClientSide(url) {
     carousel: [],
     direct_url: "",
     isYouTubeDirect: true,
+    isShorts: isYouTubeShortsUrl(url),
     videoId
   };
 }
 
-async function tryFastYouTubeMuxed(videoId, mode, quality) {
+async function downloadYouTubeClientSide(videoId, mode, quality) {
   const res = await fetch(`${YT_RELAY_BASE}/extract`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ videoId, mode, quality: quality || 1080 })
   });
   const data = await res.json();
-  if (!data.ok || !data.url) return null;
+  if (!data.ok || !data.url) {
+    throw new Error(data.error || "YouTube ভিডিও স্ট্রিম পাওয়া যায়নি।");
+  }
   return data;
 }
 
@@ -196,7 +203,9 @@ async function downloadMedia(saveOffline) {
   const oldText = btn.innerText;
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
-  btn.innerText = "Processing via FFmpeg...";
+  btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif)
+    ? `Extracting ${quality}p Stream...`
+    : "Processing via FFmpeg...";
   btn.disabled = true;
 
   try {
@@ -204,49 +213,52 @@ async function downloadMedia(saveOffline) {
     const safeTitle = currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "video";
     const filename = `${safeTitle}.${ext}`;
 
-    // YouTube-এ Trim/GIF না থাকলে এবং <=480p বা Audio হলে দ্রুত Worker দিয়ে নামাবে, নাহলে 1080p/Shorts সাউন্ডসহ FFmpeg দিয়ে মার্জ করবে
-    if (currentMedia.isYouTubeDirect && !needsTrimOrGif && (mode === "audio" || quality <= 480)) {
-      const streamInfo = await tryFastYouTubeMuxed(currentMedia.videoId, mode, quality);
-      if (streamInfo && streamInfo.url) {
-        const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
-        const finalUrl = streamInfo.proxied ? proxyUrl : streamInfo.url;
+    let targetUrl = currentMedia.originalUrl;
 
+    // YouTube হলে আগে Worker Relay (/extract) থেকে বট-ব্লক ছাড়া স্ট্রিম URL নেওয়া হবে
+    if (currentMedia.isYouTubeDirect) {
+      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode === "gif" ? "video" : mode, quality);
+      const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
+
+      // যদি Trim বা GIF না থাকে এবং Shorts না হয়, তবে আগের মতোই সরাসরি ডাউনলোড/ভল্টে সেভ হবে
+      if (!needsTrimOrGif && !currentMedia.isShorts) {
         if (saveOffline) {
           const fileRes = await fetch(proxyUrl);
-          if (fileRes.ok) {
-            const blob = await fileRes.blob();
-            const tx = db.transaction("media", "readwrite");
-            tx.objectStore("media").add({
-              title: currentMedia.title,
-              platform: "YouTube",
-              type: mode,
-              blob: blob,
-              createdAt: Date.now()
-            });
-            tx.oncomplete = () => {
-              if (navigator.vibrate) navigator.vibrate(15);
-              alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
-            };
-            return;
-          }
+          if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
+          const blob = await fileRes.blob();
+          const tx = db.transaction("media", "readwrite");
+          tx.objectStore("media").add({
+            title: currentMedia.title,
+            platform: "YouTube",
+            type: mode,
+            blob: blob,
+            createdAt: Date.now()
+          });
+          tx.oncomplete = () => {
+            if (navigator.vibrate) navigator.vibrate(15);
+            alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+          };
         } else {
           const a = document.createElement("a");
-          a.href = finalUrl;
+          a.href = proxyUrl;
           a.download = filename;
           a.target = "_blank";
           a.rel = "noopener";
           a.click();
-          return;
         }
+        return;
       }
+
+      // আর যদি YouTube Trim বা Shorts হয়, তবে এই Worker Proxy লিংকটিই FFmpeg-এ যাবে (AAC সাউন্ড + Trim-এর জন্য)
+      targetUrl = proxyUrl;
+      btn.innerText = "Processing via FFmpeg...";
     }
 
-    // বাকি সব ক্ষেত্রে (YouTube 1080p/720p, Shorts, YouTube Trim, Facebook, Instagram, TikTok) FFmpeg দিয়ে সাউন্ডসহ প্রসেস হবে
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url: currentMedia.originalUrl,
+        url: targetUrl,
         mode, quality, start_time, end_time, cookies
       })
     });
