@@ -203,9 +203,9 @@ async function downloadMedia(saveOffline) {
   const oldText = btn.innerText;
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
-  btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif)
+  btn.innerText = (currentMedia.isYouTubeDirect && !needsTrimOrGif && !currentMedia.isShorts)
     ? `Extracting ${quality}p Stream...`
-    : "Processing via FFmpeg...";
+    : "Merging Video + Audio...";
   btn.disabled = true;
 
   try {
@@ -213,52 +213,44 @@ async function downloadMedia(saveOffline) {
     const safeTitle = currentMedia.title.replace(/[\\/:*?"<>|]/g, "").slice(0, 40) || "video";
     const filename = `${safeTitle}.${ext}`;
 
-    let targetUrl = currentMedia.originalUrl;
-
-    // YouTube হলে আগে Worker Relay (/extract) থেকে বট-ব্লক ছাড়া স্ট্রিম URL নেওয়া হবে
-    if (currentMedia.isYouTubeDirect) {
-      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode === "gif" ? "video" : mode, quality);
+    // শুধুমাত্র সাধারণ লম্বা YouTube ভিডিও (Trim/GIF/Shorts ছাড়া) দ্রুত Worker দিয়ে নামাবে
+    if (currentMedia.isYouTubeDirect && !needsTrimOrGif && !currentMedia.isShorts) {
+      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode, quality);
       const proxyUrl = `${YT_RELAY_BASE}/proxy/${encodeURIComponent(filename)}?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
 
-      // যদি Trim বা GIF না থাকে এবং Shorts না হয়, তবে আগের মতোই সরাসরি ডাউনলোড/ভল্টে সেভ হবে
-      if (!needsTrimOrGif && !currentMedia.isShorts) {
-        if (saveOffline) {
-          const fileRes = await fetch(proxyUrl);
-          if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
-          const blob = await fileRes.blob();
-          const tx = db.transaction("media", "readwrite");
-          tx.objectStore("media").add({
-            title: currentMedia.title,
-            platform: "YouTube",
-            type: mode,
-            blob: blob,
-            createdAt: Date.now()
-          });
-          tx.oncomplete = () => {
-            if (navigator.vibrate) navigator.vibrate(15);
-            alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
-          };
-        } else {
-          const a = document.createElement("a");
-          a.href = proxyUrl;
-          a.download = filename;
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.click();
-        }
-        return;
+      if (saveOffline) {
+        const fileRes = await fetch(proxyUrl);
+        if (!fileRes.ok) throw new Error("ভিডিও ফাইল অফলাইনে সেভ করা যায়নি, Direct Download ব্যবহার করুন।");
+        const blob = await fileRes.blob();
+        const tx = db.transaction("media", "readwrite");
+        tx.objectStore("media").add({
+          title: currentMedia.title,
+          platform: "YouTube",
+          type: mode,
+          blob: blob,
+          createdAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          if (navigator.vibrate) navigator.vibrate(15);
+          alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+        };
+      } else {
+        const a = document.createElement("a");
+        a.href = proxyUrl;
+        a.download = filename;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.click();
       }
-
-      // আর যদি YouTube Trim বা Shorts হয়, তবে এই Worker Proxy লিংকটিই FFmpeg-এ যাবে (AAC সাউন্ড + Trim-এর জন্য)
-      targetUrl = proxyUrl;
-      btn.innerText = "Processing via FFmpeg...";
+      return;
     }
 
+    // YouTube Shorts (100% সাউন্ডের জন্য) + YouTube Trim + বাকি সব প্ল্যাটফর্ম FFmpeg ব্যাকএন্ডে যাবে
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url: targetUrl,
+        url: currentMedia.originalUrl,
         mode, quality, start_time, end_time, cookies
       })
     });
