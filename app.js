@@ -23,6 +23,11 @@ document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
 
+// HTML injection আটকানো
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
 // YouTube Helper Functions
 function isYouTubeUrl(url) {
   return /(?:youtube\.com|youtu\.be)/i.test(url);
@@ -147,17 +152,17 @@ function renderPreview(data) {
   let carouselHtml = "";
   if (data.is_carousel) {
     carouselHtml = `<div style="margin-top:14px; display:flex; gap:8px; overflow-x:auto;">
-      ${data.carousel.map(c => `<a href="${c.url}" target="_blank" class="btn-secondary">Slide ${c.index} (${c.type})</a>`).join("")}
+      ${data.carousel.map(c => `<a href="${esc(c.url)}" target="_blank" class="btn-secondary">Slide ${c.index} (${esc(c.type)})</a>`).join("")}
     </div>`;
   }
 
   box.innerHTML = `
     <div class="preview-grid">
-      <img class="thumb" src="${data.thumbnail}" alt="Thumbnail" />
+      <img class="thumb" src="${esc(data.thumbnail)}" alt="Thumbnail" />
       <div>
-        <span class="badge">${data.platform}</span>
-        <h3 style="margin: 8px 0; font-size: 1.05rem;">${data.title}</h3>
-        <p style="color: var(--muted); font-size: 0.82rem;">Creator: ${data.uploader}</p>
+        <span class="badge">${esc(data.platform)}</span>
+        <h3 style="margin: 8px 0; font-size: 1.05rem;">${esc(data.title)}</h3>
+        <p style="color: var(--muted); font-size: 0.82rem;">Creator: ${esc(data.uploader)}</p>
       </div>
     </div>
 
@@ -237,11 +242,8 @@ async function downloadMedia(saveOffline) {
     }
 
     // বাকি সব প্ল্যাটফর্ম বা YouTube Trim/GIF রিকোয়েস্ট FFmpeg ব্যাকএন্ড দিয়ে প্রসেস হবে
-    let targetUrl = currentMedia.originalUrl;
-    if (currentMedia.isYouTubeDirect) {
-      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, "video", quality);
-      targetUrl = `${YT_RELAY_BASE}/proxy/video.mp4?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}`;
-    }
+    // YouTube হলেও আসল লিংকই যাবে; backend নিজে video + audio নামিয়ে জোড়া দেয়
+    const targetUrl = currentMedia.originalUrl;
 
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
@@ -308,7 +310,7 @@ function renderVault() {
         <div class="vault-item">
           ${preview}
           <div class="vault-meta">
-            <div class="vault-title">${item.title}</div>
+            <div class="vault-title">${esc(item.title)}</div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span class="badge">${item.type.toUpperCase()}</span>
               <button class="btn-secondary" style="padding:4px 10px;" onclick="deleteVaultItem(${item.id})">Delete</button>
@@ -345,8 +347,8 @@ function renderReels() {
         <div class="reel-slide">
           <video src="${url}" loop playsinline onclick="this.paused ? this.play() : this.pause()"></video>
           <div class="reel-overlay">
-            <span class="badge">${v.platform} • OFFLINE</span>
-            <h4 style="margin-top:6px;">${v.title}</h4>
+            <span class="badge">${esc(v.platform)} • OFFLINE</span>
+            <h4 style="margin-top:6px;">${esc(v.title)}</h4>
           </div>
         </div>
       `;
