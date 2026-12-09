@@ -1,9 +1,9 @@
-const CACHE_NAME = "save2offline-v10";
+const CACHE_NAME = "save2offline-v12";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css?v=3",
-  "./app.js?v=19",
+  "./app.js?v=21",
   "./manifest.json"
 ];
 
