@@ -23,78 +23,18 @@ document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
 
-// HTML injection আটকানো
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// YouTube Helper Functions
-function isYouTubeUrl(url) {
-  return /(?:youtube\.com|youtu\.be)/i.test(url);
-}
+// Platform Detectors
+function isYouTubeUrl(url) { return /(?:youtube\.com|youtu\.be)/i.test(url); }
+function isTikTokUrl(url) { return /tiktok\.com/i.test(url); }
+function isFacebookUrl(url) { return /(?:facebook\.com|fb\.watch|fb\.com)/i.test(url); }
 
 function extractYouTubeId(url) {
   const m = url.match(/(?:v=|\/shorts\/|youtu\.be\/|\/embed\/|\/live\/)([0-9A-Za-z_-]{11})/);
   return m ? m[1] : null;
-}
-
-async function analyzeYouTubeClientSide(url) {
-  const videoId = extractYouTubeId(url);
-  if (!videoId) throw new Error("সঠিক YouTube ভিডিও লিংক দিন।");
-
-  let title = "YouTube Video";
-  let uploader = "YouTube";
-  let thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-
-  try {
-    const oeRes = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`);
-    if (oeRes.ok) {
-      const oe = await oeRes.json();
-      title = oe.title || title;
-      uploader = oe.author_name || uploader;
-      thumbnail = oe.thumbnail_url || thumbnail;
-    }
-  } catch (_) {}
-
-  return {
-    status: "success",
-    title,
-    uploader,
-    platform: "YouTube",
-    duration: 0,
-    thumbnail,
-    resolutions: [1080, 720, 480, 360],
-    is_carousel: false,
-    carousel: [],
-    direct_url: "",
-    isYouTubeDirect: true,
-    videoId
-  };
-}
-
-async function downloadYouTubeClientSide(videoId, mode, quality) {
-  const res = await fetch(`${YT_RELAY_BASE}/extract`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ videoId, mode, quality: quality || 720 })
-  });
-  const data = await res.json();
-  if (!data.ok || !data.url) {
-    throw new Error(data.error || "YouTube ভিডিও স্ট্রিম পাওয়া যায়নি।");
-  }
-  return data;
-}
-
-async function fetchStreamBlob(rawUrl, ua, filename) {
-  const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(rawUrl)}&ua=${encodeURIComponent(ua || "")}&name=${encodeURIComponent(filename)}`;
-  let res = await fetch(rawUrl).catch(() => null);
-  if (!res || !res.ok) {
-    res = await fetch(proxyUrl);
-  }
-  if (!res || !res.ok) {
-    throw new Error("স্ট্রিম ফাইলটি রিড করা যায়নি।");
-  }
-  return await res.blob();
 }
 
 // ২. ট্যাব সুইচিং
@@ -116,7 +56,7 @@ function switchTab(tab, btn) {
   }
 }
 
-// ৩. লিংক অ্যানালাইজ
+// ৩. লিংক অ্যানালাইজ (y2mate / ssstik / fdown / videodropper রাউটিং)
 async function analyzeLink() {
   const url = document.getElementById("urlInput").value.trim();
   const cookies = document.getElementById("cookieInput").value.trim();
@@ -131,13 +71,60 @@ async function analyzeLink() {
   resultBox.style.display = "none";
 
   try {
+    // A. YouTube (y2mate mode)
     if (isYouTubeUrl(url)) {
-      const ytData = await analyzeYouTubeClientSide(url);
-      currentMedia = { ...ytData, originalUrl: url };
+      const videoId = extractYouTubeId(url);
+      if (!videoId) throw new Error("সঠিক YouTube লিংক দিন।");
+      let title = "YouTube Video", uploader = "YouTube", thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+      try {
+        const oeRes = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`);
+        if (oeRes.ok) {
+          const oe = await oeRes.json();
+          title = oe.title || title;
+          uploader = oe.author_name || uploader;
+          thumbnail = oe.thumbnail_url || thumbnail;
+        }
+      } catch (_) {}
+
+      const ytData = { title, uploader, platform: "YouTube", thumbnail, resolutions: [1080, 720, 480, 360], engineType: "youtube", videoId, originalUrl: url };
+      currentMedia = ytData;
       renderPreview(ytData);
       return;
     }
 
+    // B. TikTok (ssstik.io mode)
+    if (isTikTokUrl(url)) {
+      const tkRes = await fetch(`${YT_RELAY_BASE}/tiktok`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUrl: url })
+      });
+      const tk = await tkRes.json();
+      if (tk.ok) {
+        const tkData = { title: tk.title, uploader: tk.uploader, platform: "TikTok", thumbnail: tk.thumbnail, resolutions: [1080, 720], engineType: "tiktok", directVideo: tk.videoUrl, directAudio: tk.audioUrl, originalUrl: url };
+        currentMedia = tkData;
+        renderPreview(tkData);
+        return;
+      }
+    }
+
+    // C. Facebook (fdown.net mode)
+    if (isFacebookUrl(url) && !cookies) {
+      const fbRes = await fetch(`${YT_RELAY_BASE}/facebook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUrl: url })
+      });
+      const fb = await fbRes.json();
+      if (fb.ok) {
+        const fbData = { title: fb.title, uploader: fb.uploader, platform: "Facebook", thumbnail: fb.thumbnail, resolutions: [1080, 720], engineType: "facebook", hdUrl: fb.hdUrl, sdUrl: fb.sdUrl, originalUrl: url };
+        currentMedia = fbData;
+        renderPreview(fbData);
+        return;
+      }
+    }
+
+    // D. Instagram Reels & Universal (videodropper.app mode via FFmpeg backend)
     const res = await fetch(`${API_BASE}/api/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -146,8 +133,8 @@ async function analyzeLink() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "লিংক প্রসেস করা যায়নি");
 
-    currentMedia = { ...data, originalUrl: url };
-    renderPreview(data);
+    currentMedia = { ...data, engineType: "backend", originalUrl: url };
+    renderPreview(currentMedia);
   } catch (err) {
     alert("Error: " + err.message);
   } finally {
@@ -159,18 +146,11 @@ async function analyzeLink() {
 // ৪. প্রিভিউ এবং স্টুডিও কন্ট্রোল রেন্ডার
 function renderPreview(data) {
   const box = document.getElementById("resultBox");
-  const resOptions = data.resolutions.map(r => `<option value="${r}" ${r === 720 ? "selected" : ""}>${r}p HD</option>`).join("");
-
-  let carouselHtml = "";
-  if (data.is_carousel) {
-    carouselHtml = `<div style="margin-top:14px; display:flex; gap:8px; overflow-x:auto;">
-      ${data.carousel.map(c => `<a href="${esc(c.url)}" target="_blank" class="btn-secondary">Slide ${c.index} (${esc(c.type)})</a>`).join("")}
-    </div>`;
-  }
+  const resOptions = (data.resolutions || [1080, 720, 480]).map(r => `<option value="${r}" ${r === 720 ? "selected" : ""}>${r}p HD</option>`).join("");
 
   box.innerHTML = `
     <div class="preview-grid">
-      <img class="thumb" src="${esc(data.thumbnail)}" alt="Thumbnail" />
+      <img class="thumb" src="${esc(data.thumbnail)}" alt="Thumbnail" onerror="this.style.display='none'" />
       <div>
         <span class="badge">${esc(data.platform)}</span>
         <h3 style="margin: 8px 0; font-size: 1.05rem;">${esc(data.title)}</h3>
@@ -193,9 +173,36 @@ function renderPreview(data) {
       <button class="btn-primary" id="saveVaultBtn" onclick="downloadMedia(true)">⚡ Save to Offline Vault</button>
       <button class="btn-secondary" id="directDlBtn" onclick="downloadMedia(false)">⬇ Direct Device Download</button>
     </div>
-    ${carouselHtml}
   `;
   box.style.display = "block";
+}
+
+async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformName, mode) {
+  const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(filename)}`;
+  if (saveOffline) {
+    const fileRes = await fetch(proxyUrl);
+    if (!fileRes.ok) throw new Error("অফলাইন ভল্টে সেভ করা যায়নি।");
+    const blob = await fileRes.blob();
+    const tx = db.transaction("media", "readwrite");
+    tx.objectStore("media").add({
+      title: currentMedia.title,
+      platform: platformName,
+      type: mode,
+      blob: blob,
+      createdAt: Date.now()
+    });
+    tx.oncomplete = () => {
+      if (navigator.vibrate) navigator.vibrate(15);
+      alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
+    };
+  } else {
+    const a = document.createElement("a");
+    a.href = proxyUrl;
+    a.download = filename;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.click();
+  }
 }
 
 // ৫. মিডিয়া ডাউনলোড এবং অফলাইন ভল্টে সেভ
@@ -210,98 +217,48 @@ async function downloadMedia(saveOffline) {
   const oldText = btn.innerText;
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
-  btn.innerText = "Extracting Stream...";
+  btn.innerText = "Processing...";
   btn.disabled = true;
 
   try {
     const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
-    const asciiSafe = currentMedia.title.replace(/[^\x20-\x7E]/g, "").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 40) || "Save2Offline_Video";
+    const asciiSafe = currentMedia.title.replace(/[^\x20-\x7E]/g, "").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 40) || "Save2Offline_Media";
     const filename = `${asciiSafe}${needsTrimOrGif ? "_trimmed" : ""}.${ext}`;
 
-    if (currentMedia.isYouTubeDirect) {
-      const streamInfo = await downloadYouTubeClientSide(currentMedia.videoId, mode === "gif" ? "video" : mode, quality);
-      const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(streamInfo.url)}&ua=${encodeURIComponent(streamInfo.ua || "")}&name=${encodeURIComponent(filename)}`;
-      const needsAudioMerge = Boolean(streamInfo.audioUrl && mode === "video");
-
-      // যদি একসাথে সাউন্ডযুক্ত স্ট্রিম হয় এবং Trim/GIF না থাকে, তবে দ্রুত ডাউনলোড বা ভল্টে সেভ হবে
-      if (!needsTrimOrGif && !needsAudioMerge) {
-        if (saveOffline) {
-          btn.innerText = "Saving to Vault...";
-          const blob = await fetchStreamBlob(streamInfo.url, streamInfo.ua, filename);
-          const tx = db.transaction("media", "readwrite");
-          tx.objectStore("media").add({
-            title: currentMedia.title,
-            platform: "YouTube",
-            type: mode,
-            blob: blob,
-            createdAt: Date.now()
-          });
-          tx.oncomplete = () => {
-            if (navigator.vibrate) navigator.vibrate(15);
-            alert("সফলভাবে Offline Vault-এ সেভ হয়েছে! এখন ইন্টারনেট ছাড়াই দেখতে পারবেন।");
-          };
-        } else {
-          const a = document.createElement("a");
-          a.href = proxyUrl;
-          a.download = filename;
-          a.target = "_blank";
-          a.rel = "noopener";
-          a.click();
-        }
-        return;
-      }
-
-      // যদি আলাদা অডিও মার্জ করতে হয় (Shorts সাউন্ড) অথবা Trim/GIF থাকে, তবে FFmpeg-এ পাঠাবে
-      btn.innerText = needsAudioMerge ? "Fetching Video & Audio..." : "Fetching Video for Trim...";
-      const rawVideoBlob = await fetchStreamBlob(streamInfo.url, streamInfo.ua, "video.mp4");
-
-      const form = new FormData();
-      form.append("file", rawVideoBlob, "source.mp4");
-      form.append("mode", mode);
-      if (start_time) form.append("start_time", start_time);
-      if (end_time) form.append("end_time", end_time);
-
-      if (needsAudioMerge) {
-        const rawAudioBlob = await fetchStreamBlob(streamInfo.audioUrl, streamInfo.ua, "audio.m4a");
-        form.append("audio_file", rawAudioBlob, "audio.m4a");
-      }
-
-      btn.innerText = "Processing via FFmpeg...";
-      const trimRes = await fetch(`${API_BASE}/api/process-upload`, {
+    // ১. YouTube (y2mate server-side muxed MP4/MP3)
+    if (currentMedia.engineType === "youtube" && !needsTrimOrGif) {
+      btn.innerText = "Preparing HD Stream...";
+      const res = await fetch(`${YT_RELAY_BASE}/extract`, {
         method: "POST",
-        body: form
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId: currentMedia.videoId, mode, quality })
       });
-
-      if (!trimRes.ok) {
-        const err = await trimRes.json();
-        throw new Error(err.detail || "প্রসেসিং ব্যর্থ হয়েছে");
-      }
-
-      const finalBlob = await trimRes.blob();
-      if (saveOffline) {
-        const tx = db.transaction("media", "readwrite");
-        tx.objectStore("media").add({
-          title: currentMedia.title + (needsTrimOrGif ? " (Trimmed)" : ""),
-          platform: "YouTube",
-          type: mode,
-          blob: finalBlob,
-          createdAt: Date.now()
-        });
-        tx.oncomplete = () => {
-          if (navigator.vibrate) navigator.vibrate(15);
-          alert("সফলভাবে Offline Vault-এ সেভ হয়েছে!");
-        };
-      } else {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(finalBlob);
-        a.download = filename;
-        a.click();
-      }
+      const data = await res.json();
+      if (!data.ok || !data.url) throw new Error(data.error || "YouTube স্ট্রিম পাওয়া যায়নি।");
+      await saveOrDownloadFromProxy(data.url, filename, saveOffline, "YouTube", mode);
       return;
     }
 
-    // বাকি সব প্ল্যাটফর্ম (Facebook, Instagram, TikTok, X) আগের মতোই চলবে
-    btn.innerText = "Processing via FFmpeg...";
+    // ২. TikTok (ssstik.io instant HD + sound)
+    if (currentMedia.engineType === "tiktok" && !needsTrimOrGif) {
+      const targetStream = mode === "audio" ? currentMedia.directAudio : currentMedia.directVideo;
+      if (targetStream) {
+        await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "TikTok", mode);
+        return;
+      }
+    }
+
+    // ৩. Facebook (fdown.net instant HD/SD + sound)
+    if (currentMedia.engineType === "facebook" && !needsTrimOrGif && mode === "video") {
+      const targetStream = quality >= 720 ? currentMedia.hdUrl : currentMedia.sdUrl;
+      if (targetStream) {
+        await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "Facebook", mode);
+        return;
+      }
+    }
+
+    // ৪. Instagram Reels (videodropper.app DASH audio+video merger) & Trim/GIF
+    btn.innerText = "Merging Audio & Video...";
     const res = await fetch(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
