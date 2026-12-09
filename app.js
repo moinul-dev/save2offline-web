@@ -29,7 +29,7 @@ function esc(v) {
 
 // Platform Detectors
 function isYouTubeUrl(url) { return /(?:youtube\.com|youtu\.be)/i.test(url); }
-function isTikTokUrl(url) { return /tiktok\.com/i.test(url); }
+function isTikTokUrl(url) { return /(?:tiktok\.com|vm\.tiktok|vt\.tiktok)/i.test(url); }
 function isFacebookUrl(url) { return /(?:facebook\.com|fb\.watch|fb\.com)/i.test(url); }
 
 function extractYouTubeId(url) {
@@ -92,7 +92,7 @@ async function analyzeLink() {
       return;
     }
 
-    // B. TikTok
+    // B. TikTok (Render yt-dlp-এ না পাঠিয়ে সরাসরি Worker TikTok ইঞ্জিন ব্যবহার করবে)
     if (isTikTokUrl(url)) {
       const tkRes = await fetch(`${YT_RELAY_BASE}/tiktok`, {
         method: "POST",
@@ -100,12 +100,12 @@ async function analyzeLink() {
         body: JSON.stringify({ targetUrl: url })
       });
       const tk = await tkRes.json();
-      if (tk.ok) {
-        const tkData = { title: tk.title, uploader: tk.uploader, platform: "TikTok", thumbnail: tk.thumbnail, resolutions: [1080, 720], engineType: "tiktok", directVideo: tk.videoUrl, directAudio: tk.audioUrl, originalUrl: url };
-        currentMedia = tkData;
-        renderPreview(tkData);
-        return;
-      }
+      if (!tk.ok) throw new Error(tk.error || "TikTok ভিডিওটি পাওয়া যায়নি।");
+
+      const tkData = { title: tk.title, uploader: tk.uploader, platform: "TikTok", thumbnail: tk.thumbnail, resolutions: [1080, 720], engineType: "tiktok", directVideo: tk.videoUrl, directAudio: tk.audioUrl, originalUrl: url };
+      currentMedia = tkData;
+      renderPreview(tkData);
+      return;
     }
 
     // C. Facebook
@@ -244,13 +244,11 @@ async function downloadMedia(saveOffline) {
 
       const needsAudioMerge = Boolean(data.audioUrl && mode === "video");
 
-      // সাউন্ডযুক্ত একক ফাইল হলে এবং Trim/GIF না থাকলে সরাসরি ডাউনলোড/ভল্টে সেভ হবে
       if (!needsTrimOrGif && !needsAudioMerge) {
         await saveOrDownloadFromProxy(data.url, filename, saveOffline, "YouTube", mode);
         return;
       }
 
-      // আলাদা অডিও ট্র্যাক থাকলে (যেসব Shorts-এ সাউন্ড থাকে না) অথবা Trim হলে FFmpeg দিয়ে মার্জ/কাটবে
       btn.innerText = needsAudioMerge ? "Merging Video + Audio..." : "Fetching Video for Trim...";
       const rawVideoBlob = await fetchStreamBlob(data.url, "source.mp4");
 
@@ -299,13 +297,52 @@ async function downloadMedia(saveOffline) {
       return;
     }
 
-    // ২. TikTok
-    if (currentMedia.engineType === "tiktok" && !needsTrimOrGif) {
+    // ২. TikTok (Direct & Trim উভয় ক্ষেত্রেই Worker TikTok স্ট্রিম ব্যবহার করবে, তাই ১০২৩১ এরর আসবে না)
+    if (currentMedia.engineType === "tiktok") {
       const targetStream = mode === "audio" ? currentMedia.directAudio : currentMedia.directVideo;
-      if (targetStream) {
+      if (!targetStream) throw new Error("TikTok স্ট্রিম পাওয়া যায়নি।");
+
+      if (!needsTrimOrGif) {
         await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "TikTok", mode);
         return;
       }
+
+      btn.innerText = "Fetching TikTok for Trim...";
+      const rawTkBlob = await fetchStreamBlob(targetStream, "tiktok_src.mp4");
+      const form = new FormData();
+      form.append("file", rawTkBlob, "source.mp4");
+      form.append("mode", mode);
+      if (start_time) form.append("start_time", start_time);
+      if (end_time) form.append("end_time", end_time);
+
+      btn.innerText = "Trimming via FFmpeg...";
+      const trimRes = await fetch(`${API_BASE}/api/process-upload`, {
+        method: "POST",
+        body: form
+      });
+      if (!trimRes.ok) {
+        const err = await trimRes.json();
+        throw new Error(err.detail || "ট্রিম ব্যর্থ হয়েছে");
+      }
+
+      const finalBlob = await trimRes.blob();
+      if (saveOffline) {
+        const tx = db.transaction("media", "readwrite");
+        tx.objectStore("media").add({
+          title: currentMedia.title + " (Trimmed)",
+          platform: "TikTok",
+          type: mode,
+          blob: finalBlob,
+          createdAt: Date.now()
+        });
+        tx.oncomplete = () => alert("ট্রিম করা TikTok ভিডিও Offline Vault-এ সেভ হয়েছে!");
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(finalBlob);
+        a.download = filename;
+        a.click();
+      }
+      return;
     }
 
     // ৩. Facebook
@@ -366,11 +403,13 @@ async function downloadMedia(saveOffline) {
 function renderVault() {
   if (!db) return;
   const grid = document.getElementById("vaultGrid");
+  const stats = document.getElementById("vaultStats");
   const tx = db.transaction("media", "readonly");
   const req = tx.objectStore("media").getAll();
 
   req.onsuccess = () => {
     const items = req.result.reverse();
+    if (stats) stats.innerText = `${items.length} Items`;
     if (!items.length) {
       grid.innerHTML = `<p style="color:var(--muted);">ভল্ট এখনো খালি। Extract ট্যাব থেকে যেকোনো ভিডিও সেভ করুন।</p>`;
       return;
