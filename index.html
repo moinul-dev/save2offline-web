@@ -27,7 +27,6 @@
     .logo { font-weight: 800; font-size: 1.25rem; background: linear-gradient(90deg, #60a5fa, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
     .container { max-width: 900px; margin: 0 auto; padding: 20px; }
     
-    /* Omnibox Input */
     .omnibox {
       background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
       padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
@@ -46,12 +45,10 @@
     .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff; padding: 12px 20px; white-space: nowrap; }
     .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px 14px; font-size: 0.85rem; }
 
-    /* Cookie Drawer */
     details.cookie-drawer { margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
     details.cookie-drawer summary { cursor: pointer; user-select: none; }
     details.cookie-drawer textarea { margin-top: 8px; height: 70px; font-family: monospace; font-size: 0.78rem; }
 
-    /* Skeleton Shimmer */
     .skeleton {
       display: none; margin-top: 20px; height: 180px; border-radius: 16px;
       background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
@@ -59,7 +56,6 @@
     }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-    /* Media Preview & Studio Controls */
     .result-card { display: none; margin-top: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
     .preview-grid { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; }
     .thumb { width: 140px; height: 95px; object-fit: cover; border-radius: 10px; background: #000; }
@@ -67,18 +63,15 @@
     .controls-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 16px; }
     .action-bar { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 
-    /* Views */
     .tab-view { display: none; }
     .tab-view.active { display: block; }
 
-    /* Offline Vault Grid */
     .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
     .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .vault-item video, .vault-item img { width: 100%; height: 180px; object-fit: cover; background: #000; display: block; }
     .vault-meta { padding: 12px; }
     .vault-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Vertical Reels Feed */
     .reels-feed {
       height: calc(100vh - 135px); overflow-y: scroll; scroll-snap-type: y mandatory;
       border-radius: 16px; background: #000;
@@ -93,7 +86,6 @@
       background: linear-gradient(transparent, rgba(0,0,0,0.85)); padding: 14px; border-radius: 12px;
     }
 
-    /* Bottom Navigation */
     nav.bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; height: 64px;
       background: rgba(19,26,42,0.95); backdrop-filter: blur(12px);
@@ -111,7 +103,6 @@
 </header>
 
 <div class="container">
-  <!-- TAB 1: EXTRACTOR -->
   <section id="tab-extract" class="tab-view active">
     <div class="omnibox">
       <div class="input-row">
@@ -125,11 +116,9 @@
     </div>
 
     <div class="skeleton" id="skeletonBox"></div>
-
     <div class="result-card" id="resultBox"></div>
   </section>
 
-  <!-- TAB 2: OFFLINE VAULT -->
   <section id="tab-vault" class="tab-view">
     <div style="display:flex; justify-content:space-between; align-items:center;">
       <h2>Offline Media Vault</h2>
@@ -138,7 +127,6 @@
     <div class="vault-grid" id="vaultGrid"></div>
   </section>
 
-  <!-- TAB 3: VERTICAL REELS FEED -->
   <section id="tab-reels" class="tab-view">
     <div class="reels-feed" id="reelsContainer"></div>
   </section>
@@ -150,6 +138,6 @@
   <button class="nav-btn" onclick="switchTab('reels', this)">🎬 Reels Feed</button>
 </nav>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
