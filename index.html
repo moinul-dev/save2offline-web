@@ -1,107 +1,155 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#080c14">
-
-  <!-- Primary Google Search & Brand SEO -->
-  <title>Save2Offline - Universal Video, Reels, Photo & MP3 Downloader</title>
-  <meta name="description" content="Save2Offline is a free universal media downloader and offline Reels vault for YouTube, TikTok, Instagram, Facebook, and X. Download HD videos, MP3 audio, GIFs, and carousels.">
-  <meta name="keywords" content="Save2Offline, Save2Offline web, Save2Offline Media Vault, offline video downloader, reels swipe player, Save2Offline app">
-  <meta name="author" content="Md. Moinul Islam">
-  <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://save2offline-web.moinulislammohabbat723.workers.dev/">
-
-  <!-- Open Graph / Social Share Metadata -->
-  <meta property="og:site_name" content="Save2Offline">
-  <meta property="og:title" content="Save2Offline - Free Video, Photo & MP3 Downloader">
-  <meta property="og:description" content="Download public & private videos, reels, stories, photos, and MP3s directly to your offline vault with Save2Offline.">
-  <meta property="og:url" content="https://save2offline-web.moinulislammohabbat723.workers.dev/">
-  <meta property="og:type" content="website">
-
-  <!-- Brand Structured Data (JSON-LD) for Google Top Ranking -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Save2Offline",
-    "alternateName": "Save2Offline Media Vault",
-    "url": "https://save2offline-web.moinulislammohabbat723.workers.dev/",
-    "applicationCategory": "MultimediaApplication",
-    "operatingSystem": "All",
-    "description": "Universal offline media downloader, trimmer, GIF maker, and Reels swipe player for YouTube, TikTok, Instagram, Facebook, and X.",
-    "author": {
-      "@type": "Person",
-      "name": "Md. Moinul Islam"
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Save2Offline — Universal Media Studio & Offline Vault</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b0f19" />
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #131a2a;
+      --surface-2: #1c253b;
+      --primary: #3b82f6;
+      --accent: #8b5cf6;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(255,255,255,0.08);
     }
-  }
-  </script>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 80px; overflow-x: hidden; }
+    header {
+      padding: 18px 20px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); background: rgba(11,15,25,0.85); backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 50;
+    }
+    .logo { font-weight: 800; font-size: 1.25rem; background: linear-gradient(90deg, #60a5fa, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+    
+    /* Omnibox Input */
+    .omnibox {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    .input-row { display: flex; gap: 10px; }
+    input[type="text"], textarea, select {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      padding: 12px 14px; border-radius: 10px; font-size: 0.95rem; outline: none; width: 100%;
+    }
+    input:focus, textarea:focus { border-color: var(--primary); }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; font-weight: 600;
+      transition: transform 0.12s ease, opacity 0.2s;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff; padding: 12px 20px; white-space: nowrap; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px 14px; font-size: 0.85rem; }
 
-  <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="style.css?v=3">
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    /* Cookie Drawer */
+    details.cookie-drawer { margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
+    details.cookie-drawer summary { cursor: pointer; user-select: none; }
+    details.cookie-drawer textarea { margin-top: 8px; height: 70px; font-family: monospace; font-size: 0.78rem; }
+
+    /* Skeleton Shimmer */
+    .skeleton {
+      display: none; margin-top: 20px; height: 180px; border-radius: 16px;
+      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+      background-size: 200% 100%; animation: shimmer 1.4s infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Media Preview & Studio Controls */
+    .result-card { display: none; margin-top: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .preview-grid { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; }
+    .thumb { width: 140px; height: 95px; object-fit: cover; border-radius: 10px; background: #000; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .controls-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 16px; }
+    .action-bar { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+
+    /* Views */
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+
+    /* Offline Vault Grid */
+    .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+    .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    .vault-item video, .vault-item img { width: 100%; height: 180px; object-fit: cover; background: #000; display: block; }
+    .vault-meta { padding: 12px; }
+    .vault-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Vertical Reels Feed */
+    .reels-feed {
+      height: calc(100vh - 135px); overflow-y: scroll; scroll-snap-type: y mandatory;
+      border-radius: 16px; background: #000;
+    }
+    .reel-slide {
+      height: 100%; width: 100%; scroll-snap-align: start; position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .reel-slide video { width: 100%; height: 100%; object-fit: contain; }
+    .reel-overlay {
+      position: absolute; bottom: 20px; left: 16px; right: 16px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.85)); padding: 14px; border-radius: 12px;
+    }
+
+    /* Bottom Navigation */
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 64px;
+      background: rgba(19,26,42,0.95); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center; z-index: 60;
+    }
+    .nav-btn { background: none; color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .nav-btn.active { color: #60a5fa; }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="logo-dot">S2O</div>
-        <div>
-          <h1>Save2Offline</h1>
-          <span class="sub">Offline Media Vault & Studio</span>
-        </div>
+
+<header>
+  <div class="logo">Save2Offline</div>
+  <span class="badge">PWA • OFFLINE READY</span>
+</header>
+
+<div class="container">
+  <!-- TAB 1: EXTRACTOR -->
+  <section id="tab-extract" class="tab-view active">
+    <div class="omnibox">
+      <div class="input-row">
+        <input type="text" id="urlInput" placeholder="Paste YouTube, Facebook, TikTok, Instagram, or X link..." />
+        <button class="btn-primary" id="analyzeBtn" onclick="analyzeLink()">Analyze</button>
       </div>
-      <a href="https://t.me/save2offline_bot" target="_blank" rel="noopener" class="tg-pill">@save2offline_bot</a>
-    </header>
+      <details class="cookie-drawer">
+        <summary>🔐 Private Post / Login-Wall Bypass (Paste Netscape Cookies)</summary>
+        <textarea id="cookieInput" placeholder="# Netscape HTTP Cookie File... (Stored locally in your browser)"></textarea>
+      </details>
+    </div>
 
-    <!-- Navigation Tabs -->
-    <nav class="nav-tabs">
-      <button class="nav-btn active" onclick="switchTab('extract', this)">Extract</button>
-      <button class="nav-btn" onclick="switchTab('vault', this)">Offline Vault</button>
-      <button class="nav-btn" onclick="switchTab('reels', this)">Reels Feed</button>
-    </nav>
+    <div class="skeleton" id="skeletonBox"></div>
 
-    <!-- TAB 1: EXTRACT & STUDIO -->
-    <main id="tab-extract" class="tab-view active">
-      <div class="glass-card">
-        <h2>Universal Media Extractor</h2>
-        <p class="hint">Paste any link from YouTube, TikTok, Instagram, Facebook, or X to analyze & save offline.</p>
+    <div class="result-card" id="resultBox"></div>
+  </section>
 
-        <div class="url-row">
-          <input type="url" id="urlInput" placeholder="Paste video, reel, story, or photo URL..." autocomplete="off">
-          <button id="analyzeBtn" class="btn-primary" onclick="analyzeLink()">Analyze</button>
-        </div>
+  <!-- TAB 2: OFFLINE VAULT -->
+  <section id="tab-vault" class="tab-view">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h2>Offline Media Vault</h2>
+      <span class="badge" id="vaultStats">0 Items</span>
+    </div>
+    <div class="vault-grid" id="vaultGrid"></div>
+  </section>
 
-        <details class="cookie-drawer">
-          <summary>Private / Story Session Cookies (Optional)</summary>
-          <textarea id="cookieInput" rows="3" placeholder="Paste Netscape cookies.txt content for private posts or stories..."></textarea>
-        </details>
+  <!-- TAB 3: VERTICAL REELS FEED -->
+  <section id="tab-reels" class="tab-view">
+    <div class="reels-feed" id="reelsContainer"></div>
+  </section>
+</div>
 
-        <!-- Loading Skeleton -->
-        <div id="skeletonBox" class="skeleton-box" style="display: none;">
-          <div class="skeleton-line"></div>
-          <div class="skeleton-line short"></div>
-        </div>
+<nav class="bottom-nav">
+  <button class="nav-btn active" onclick="switchTab('extract', this)">⬇ Extract</button>
+  <button class="nav-btn" onclick="switchTab('vault', this)">💾 Offline Vault</button>
+  <button class="nav-btn" onclick="switchTab('reels', this)">🎬 Reels Feed</button>
+</nav>
 
-        <!-- Studio Preview & Download Controls -->
-        <div id="resultBox" class="result-card" style="display: none;"></div>
-      </div>
-    </main>
-
-    <!-- TAB 2: OFFLINE VAULT -->
-    <section id="tab-vault" class="tab-view">
-      <div class="section-head">
-        <h2>Offline Vault (IndexedDB)</h2>
-      </div>
-      <div id="vaultGrid" class="vault-grid"></div>
-    </section>
-
-    <!-- TAB 3: FULLSCREEN REELS SWIPE PLAYER -->
-    <section id="reelsContainer" class="reels-feed"></section>
-  </div>
-
-  <script src="app.js?v=22"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
