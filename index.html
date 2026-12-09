@@ -5,105 +5,152 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Save2Offline — Universal Media Studio & Offline Vault</title>
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0b0f19" />
+  <meta name="theme-color" content="#070a13" />
   <style>
     :root {
-      --bg: #0b0f19;
-      --surface: #131a2a;
-      --surface-2: #1c253b;
+      --bg: #070a13;
+      --surface: #0f1626;
+      --surface-2: #172036;
       --primary: #3b82f6;
       --accent: #8b5cf6;
+      --glow: rgba(99, 102, 241, 0.25);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --border: rgba(255,255,255,0.08);
+      --border: rgba(255, 255, 255, 0.09);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 80px; overflow-x: hidden; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body {
+      background: radial-gradient(circle at top center, #111936 0%, var(--bg) 55%);
+      color: var(--text); min-height: 100vh; padding-bottom: 86px; overflow-x: hidden;
+    }
+
     header {
-      padding: 18px 20px; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid var(--border); background: rgba(11,15,25,0.85); backdrop-filter: blur(12px);
-      position: sticky; top: 0; z-index: 50;
+      padding: 16px 22px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border); background: rgba(7, 10, 19, 0.85);
+      backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 50;
     }
-    .logo { font-weight: 800; font-size: 1.25rem; background: linear-gradient(90deg, #60a5fa, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
-    
+    .logo {
+      font-weight: 800; font-size: 1.3rem; letter-spacing: -0.4px;
+      background: linear-gradient(90deg, #60a5fa, #a855f7, #ec4899);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .container { max-width: 880px; margin: 0 auto; padding: 20px 16px; }
+
+    /* Hero & Omnibox */
+    .hero-title { text-align: center; margin: 10px 0 18px; }
+    .hero-title h1 { font-size: 1.55rem; font-weight: 800; margin-bottom: 6px; }
+    .hero-title p { color: var(--muted); font-size: 0.88rem; }
+
     .omnibox {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-      padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.5), 0 0 25px var(--glow);
     }
     .input-row { display: flex; gap: 10px; }
     input[type="text"], textarea, select {
       background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-      padding: 12px 14px; border-radius: 10px; font-size: 0.95rem; outline: none; width: 100%;
+      padding: 13px 15px; border-radius: 12px; font-size: 0.95rem; outline: none; width: 100%;
     }
-    input:focus, textarea:focus { border-color: var(--primary); }
+    input:focus, textarea:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
     button {
-      cursor: pointer; border: none; border-radius: 10px; font-weight: 600;
-      transition: transform 0.12s ease, opacity 0.2s;
+      cursor: pointer; border: none; border-radius: 12px; font-weight: 600;
+      transition: transform 0.12s ease, opacity 0.2s, box-shadow 0.2s;
     }
     button:active { transform: scale(0.97); }
-    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff; padding: 12px 20px; white-space: nowrap; }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 10px 14px; font-size: 0.85rem; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff;
+      padding: 13px 22px; white-space: nowrap; box-shadow: 0 4px 15px rgba(99, 102, 241, 0.35);
+    }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 11px 16px; font-size: 0.88rem; }
 
-    details.cookie-drawer { margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
+    details.cookie-drawer { margin-top: 14px; font-size: 0.84rem; color: var(--muted); }
     details.cookie-drawer summary { cursor: pointer; user-select: none; }
-    details.cookie-drawer textarea { margin-top: 8px; height: 70px; font-family: monospace; font-size: 0.78rem; }
+    details.cookie-drawer textarea { margin-top: 8px; height: 72px; font-family: monospace; font-size: 0.78rem; }
 
     .skeleton {
-      display: none; margin-top: 20px; height: 180px; border-radius: 16px;
+      display: none; margin-top: 20px; height: 190px; border-radius: 18px;
       background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
       background-size: 200% 100%; animation: shimmer 1.4s infinite;
     }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-    .result-card { display: none; margin-top: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
-    .preview-grid { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; }
-    .thumb { width: 140px; height: 95px; object-fit: cover; border-radius: 10px; background: #000; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; background: rgba(59,130,246,0.2); color: #93c5fd; }
-    .controls-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 16px; }
-    .action-bar { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .result-card {
+      display: none; margin-top: 20px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 18px; padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+    }
+    .preview-grid { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
+    .thumb { width: 150px; height: 100px; object-fit: cover; border-radius: 12px; background: #000; border: 1px solid var(--border); }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 0.72rem;
+      font-weight: 700; background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3);
+    }
+    .controls-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 16px; }
+    .action-bar { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+    .action-bar button { flex: 1; min-width: 180px; }
 
     .tab-view { display: none; }
     .tab-view.active { display: block; }
 
-    .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
-    .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-    .vault-item video, .vault-item img { width: 100%; height: 180px; object-fit: cover; background: #000; display: block; }
-    .vault-meta { padding: 12px; }
-    .vault-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* Offline Vault */
+    .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-top: 16px; }
+    .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .vault-item video, .vault-item img { width: 100%; height: 190px; object-fit: cover; background: #000; display: block; }
+    .vault-meta { padding: 14px; }
+    .vault-title { font-size: 0.92rem; font-weight: 600; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+    /* Fullscreen Vertical Reels Feed */
     .reels-feed {
-      height: calc(100vh - 135px); overflow-y: scroll; scroll-snap-type: y mandatory;
-      border-radius: 16px; background: #000;
+      height: calc(100dvh - 150px); min-height: 460px; overflow-y: scroll;
+      scroll-snap-type: y mandatory; border-radius: 18px; background: #000;
+      border: 1px solid var(--border); position: relative;
     }
     .reel-slide {
-      height: 100%; width: 100%; scroll-snap-align: start; position: relative;
-      display: flex; align-items: center; justify-content: center;
+      height: 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+      position: relative; display: flex; align-items: center; justify-content: center; background: #000;
     }
     .reel-slide video { width: 100%; height: 100%; object-fit: contain; }
     .reel-overlay {
-      position: absolute; bottom: 20px; left: 16px; right: 16px;
-      background: linear-gradient(transparent, rgba(0,0,0,0.85)); padding: 14px; border-radius: 12px;
+      position: absolute; bottom: 16px; left: 14px; right: 14px;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.9)); padding: 16px; border-radius: 14px;
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;
+    }
+    .mute-pill {
+      background: rgba(255,255,255,0.18); backdrop-filter: blur(8px); color: #fff;
+      padding: 8px 12px; border-radius: 999px; font-size: 0.78rem; white-space: nowrap;
     }
 
+    /* Bottom Navigation */
     nav.bottom-nav {
-      position: fixed; bottom: 0; left: 0; right: 0; height: 64px;
-      background: rgba(19,26,42,0.95); backdrop-filter: blur(12px);
+      position: fixed; bottom: 0; left: 0; right: 0; height: 68px;
+      background: rgba(15, 22, 38, 0.95); backdrop-filter: blur(14px);
       border-top: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center; z-index: 60;
     }
-    .nav-btn { background: none; color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .nav-btn { background: none; color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 14px; }
     .nav-btn.active { color: #60a5fa; }
+
+    @media (max-width: 520px) {
+      .preview-grid { grid-template-columns: 110px 1fr; }
+      .thumb { width: 110px; height: 80px; }
+      .input-row { flex-direction: column; }
+    }
   </style>
 </head>
 <body>
 
 <header>
   <div class="logo">Save2Offline</div>
-  <span class="badge">PWA • OFFLINE READY</span>
+  <span class="badge">PWA • OFFLINE VAULT</span>
 </header>
 
 <div class="container">
+  <!-- TAB 1: EXTRACTOR -->
   <section id="tab-extract" class="tab-view active">
+    <div class="hero-title">
+      <h1>Save Any Video Offline</h1>
+      <p>YouTube Shorts, Reels, TikTok & Facebook — HD with Audio & Instant Vault</p>
+    </div>
+
     <div class="omnibox">
       <div class="input-row">
         <input type="text" id="urlInput" placeholder="Paste YouTube, Facebook, TikTok, Instagram, or X link..." />
@@ -119,6 +166,7 @@
     <div class="result-card" id="resultBox"></div>
   </section>
 
+  <!-- TAB 2: OFFLINE VAULT -->
   <section id="tab-vault" class="tab-view">
     <div style="display:flex; justify-content:space-between; align-items:center;">
       <h2>Offline Media Vault</h2>
@@ -127,6 +175,7 @@
     <div class="vault-grid" id="vaultGrid"></div>
   </section>
 
+  <!-- TAB 3: VERTICAL REELS FEED -->
   <section id="tab-reels" class="tab-view">
     <div class="reels-feed" id="reelsContainer"></div>
   </section>
@@ -138,6 +187,6 @@
   <button class="nav-btn" onclick="switchTab('reels', this)">🎬 Reels Feed</button>
 </nav>
 
-<script src="app.js?v=19"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
