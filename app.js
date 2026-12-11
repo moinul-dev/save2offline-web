@@ -7,7 +7,7 @@ const TIMEOUT_OEMBED = 15000;
 const TIMEOUT_RELAY = 20000;
 const TIMEOUT_BACKEND = 20000;
 const TIMEOUT_EXTRACT = 30000;
-const TIMEOUT_DOWNLOAD = 120000; // downloads (esp. long videos) need longer than analyze
+const TIMEOUT_DOWNLOAD = 300000; // downloads need longer than analyze — slow Instagram/CDN fetches from the backend can take 2-3 min
 
 let currentMedia = null;
 let db = null;
@@ -618,7 +618,7 @@ async function downloadMedia(saveOffline) {
       }
     }
 
-    showStatus(mode === "audio" ? "Preparing audio… (about 10s)" : mode === "gif" ? "Making your GIF… (about 10s)" : mode === "photo" ? "Downloading photo…" : "Merging audio & video… (about 10s)", "info");
+    showStatus(mode === "audio" ? "Preparing audio… (about 10s)" : mode === "gif" ? "Making your GIF… (about 10s)" : mode === "photo" ? "Downloading photo…" : "Merging audio & video… (can take a couple of minutes on slow connections)", "info");
     const res = await fetchWithTimeout(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
