@@ -211,9 +211,21 @@ async function analyzeLink() {
     }
 
     if (isTikTokUrl(url)) {
-      // FIX: relay ok:false now shows its error immediately and does NOT
-      // fall through to the slow Render backend. Only a relay network
-      // failure (fetch threw) falls through to the backend.
+      // FIX: call tikwm directly from the browser first. It allows CORS,
+      // and the user's own connection gets the video where the relay's
+      // datacenter IP gets "video not found" and yt-dlp gets status 10231.
+      try {
+        const twRes = await fetchWithTimeout(`https://www.tikwm.com/api/?url=${encodeURIComponent(url)}&hd=1`, {}, TIMEOUT_RELAY, 0);
+        const tw = await twRes.json().catch(() => ({}));
+        if (tw && tw.code === 0 && tw.data) {
+          const d = tw.data;
+          const tkData = { title: d.title || "TikTok Video", uploader: (d.author && d.author.nickname) || "TikTok Creator", platform: "TikTok", thumbnail: d.cover || d.origin_cover || "", duration: d.duration || 0, resolutions: [1080, 720], engineType: "tiktok", directVideo: d.hdplay || d.play, directAudio: d.music, originalUrl: url };
+          currentMedia = tkData;
+          renderPreview(tkData);
+          clearStatus();
+          return;
+        }
+      } catch (_) { /* fall through to relay, then backend */ }
       let relayFailed = false;
       try {
         const tkRes = await fetchWithTimeout(`${YT_RELAY_BASE}/tiktok`, {
