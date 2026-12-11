@@ -154,8 +154,9 @@ async function analyzeLink() {
 
   const bad = validateUrl(url);
   if (bad) {
+    // FIX: error shows ONLY in the inline statusBox. The old code also
+    // fired a toast with the same text, so the error appeared twice.
     showStatus(bad, "error");
-    toast(bad, { kind: "error" });
     return;
   }
   clearStatus();
@@ -272,7 +273,6 @@ async function analyzeLink() {
       ? "Server respond korte deri korche (timeout). Server waking up hote pare — abar try korun."
       : "Error: " + (err.message || "Link process kora jayni.");
     showStatus(msg, "error");
-    toast(msg, { kind: "error" });
     if (hint) hint.style.display = "block";
   } finally {
     btn.disabled = false;
@@ -535,7 +535,6 @@ async function downloadMedia(saveOffline) {
       ? "Download timeout hoyeche — server waking up hote pare, abar try korun."
       : "Error: " + (err.message || "Download byartho hoyeche.");
     showStatus(msg, "error");
-    toast(msg, { kind: "error" });
   } finally {
     setBusy(false);
   }
