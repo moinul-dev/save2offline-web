@@ -435,13 +435,32 @@ function getAllVaultItems() {
   });
 }
 
-// FIX: duplicate check before saving — same originalUrl + title + mode + quality.
+// FIX (2026-12-11): the old title fallback matched on ANY shared title,
+// and Facebook videos analysed through the relay all get the same generic
+// title ("Facebook Video" when the page has no <title>, or the page name),
+// so after saving ONE Facebook video every later Facebook download was
+// wrongly blocked as "Already in Vault" even though it was not in the Vault.
+// The title fallback now only fires for a real, specific title AND only
+// for legacy items saved without a URL — when the stored item HAS a URL
+// that differs, it is a different video and the title must not match.
+const GENERIC_TITLES = new Set([
+  "", "facebook", "facebook video", "video", "untitled media",
+  "tiktok video", "save2offline", "save2offline_media",
+  "photo", "instagram photo", "x video"
+]);
 async function findDuplicate(mode, quality) {
   const items = await getAllVaultItems();
-  return items.find(i =>
-    (i.originalUrl && currentMedia.originalUrl && i.originalUrl === currentMedia.originalUrl) ||
-    (i.title === currentMedia.title && i.type === mode && i.quality === quality)
-  ) || null;
+  const url = currentMedia.originalUrl;
+  const title = (currentMedia.title || "").trim();
+  const specificTitle = Boolean(title) && !GENERIC_TITLES.has(title.toLowerCase());
+  return items.find(i => {
+    // Same source URL = same video (the reliable check).
+    if (url && i.originalUrl && i.originalUrl === url) return true;
+    // Title fallback: legacy items without a stored URL only, specific title only.
+    if (specificTitle && !i.originalUrl &&
+        i.title === currentMedia.title && i.type === mode && i.quality === quality) return true;
+    return false;
+  }) || null;
 }
 
 function addVaultItem(item) {
