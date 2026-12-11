@@ -283,9 +283,13 @@ async function analyzeLink() {
     renderPreview(currentMedia);
     clearStatus();
   } catch (err) {
+    // FIX: a network failure used to show the cryptic "Error: Failed to
+    // fetch" — say plainly the server is not responding right now.
     const msg = err && err.name === "AbortError"
       ? "The server is taking too long to respond (timeout). It may be waking up — please try again."
-      : "Error: " + (err.message || "Could not process this link.");
+      : err instanceof TypeError
+        ? "The server is not responding right now — please try again in a moment."
+        : "Error: " + (err.message || "Could not process this link.");
     showStatus(msg, "error");
     if (hint) hint.style.display = "block";
   } finally {
@@ -637,7 +641,9 @@ async function downloadMedia(saveOffline) {
   } catch (err) {
     const msg = err && err.name === "AbortError"
       ? "Download timed out — the server may be waking up, please try again."
-      : "Error: " + (err.message || "Download failed.");
+      : err instanceof TypeError
+        ? "The server is not responding right now — please try again in a moment."
+        : "Error: " + (err.message || "Download failed.");
     showStatus(msg, "error");
   } finally {
     setBusy(false);
