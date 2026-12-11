@@ -7,12 +7,15 @@ const TIMEOUT_OEMBED = 15000;
 const TIMEOUT_RELAY = 20000;
 const TIMEOUT_BACKEND = 20000;
 const TIMEOUT_EXTRACT = 30000;
+const TIMEOUT_DOWNLOAD = 120000; // downloads (esp. long videos) need longer than analyze
 
 let currentMedia = null;
 let db = null;
 let vaultObjectUrls = []; // tracked so we can revoke on re-render / delete
 let reelsObjectUrls = [];
 let reelsObserver = null;
+let reelsSoundOn = true; // Reels play WITH sound by default; user can mute
+let reelsSoundBlocked = false; // true when the browser blocked autoplay with sound
 
 const request = indexedDB.open("Save2OfflineDB", 1);
 request.onupgradeneeded = (e) => {
@@ -29,7 +32,7 @@ request.onsuccess = (e) => {
   if (document.getElementById("tab-reels").classList.contains("active")) renderReels();
 };
 request.onerror = () => {
-  showStatus("Offline Vault (IndexedDB) khola jayni — browser storage block thakte pare.", "error");
+  showStatus("Could not open the Offline Vault — browser storage may be blocked.", "error");
 };
 
 document.getElementById("cookieInput").value = localStorage.getItem("s2o_cookies") || "";
@@ -37,10 +40,9 @@ document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
 
-// FIX: pressing Enter in the URL box triggers Analyze (was: nothing happened).
-document.getElementById("urlInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); analyzeLink(); }
-});
+// FIX (v26): Enter is handled by the <form> around the URL box in
+// index.html (onsubmit -> analyzeLink). The old keydown listener is gone:
+// with a form it would have fired analyzeLink twice on every Enter.
 
 function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -105,6 +107,16 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = TIMEOUT_BACKEND, 
   throw lastErr;
 }
 
+// FIX: res.blob() has no timeout of its own — a stalled stream left the UI
+// stuck on "Downloading…" forever with both buttons disabled. Race it.
+function blobWithTimeout(res, ms) {
+  return Promise.race([
+    res.blob(),
+    new Promise((_, reject) => setTimeout(
+      () => reject(Object.assign(new Error("Download timed out"), { name: "AbortError" })), ms))
+  ]);
+}
+
 /* ---------- URL helpers / validation ---------- */
 
 function isYouTubeUrl(url) { return /(?:youtube\.com|youtu\.be)/i.test(url); }
@@ -120,9 +132,9 @@ function extractYouTubeId(url) {
 
 // FIX: upfront validation — never call the backend with a bad link.
 function validateUrl(url) {
-  if (!/^https?:\/\//i.test(url)) return "Sothik video link din — link http:// ba https:// diye shuru hote hobe.";
+  if (!/^https?:\/\//i.test(url)) return "Please enter a valid video link — it must start with http:// or https://.";
   if (!(isYouTubeUrl(url) || isTikTokUrl(url) || isFacebookUrl(url) || isInstagramUrl(url) || isXUrl(url))) {
-    return "Sothik video link din — sudhu YouTube, TikTok, Facebook, Instagram ba X link support kore.";
+    return "Please enter a valid link — only YouTube, TikTok, Facebook, Instagram or X links are supported.";
   }
   return null;
 }
@@ -170,12 +182,12 @@ async function analyzeLink() {
   skeleton.style.display = "block";
   resultBox.style.display = "none";
   if (hint) hint.style.display = "none";
-  showStatus("Analyzing… server waking up hole ektu wait korun (~10s lagte pare).", "info");
+  showStatus("Analyzing… if the server is waking up this can take ~10 seconds.", "info");
 
   try {
     if (isYouTubeUrl(url)) {
       const videoId = extractYouTubeId(url);
-      if (!videoId) throw new Error("Sothik YouTube link din.");
+      if (!videoId) throw new Error("Please enter a valid YouTube link.");
       let title = "YouTube Video", uploader = "YouTube", thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
       try {
         const oeRes = await fetchWithTimeout(
@@ -194,6 +206,7 @@ async function analyzeLink() {
       currentMedia = ytData;
       renderPreview(ytData);
       clearStatus();
+      fillDurationInBackground(url);
       return;
     }
 
@@ -214,16 +227,17 @@ async function analyzeLink() {
           currentMedia = tkData;
           renderPreview(tkData);
           clearStatus();
+          fillDurationInBackground(url);
           return;
         }
-        throw new Error(tk.error || tk.message || "TikTok link theke video pawa jayni.");
+        // Relay ok:false also falls through to the backend now — the
+        // backend (yt-dlp) can often handle what the relay cannot, e.g.
+        // photo posts. Only the backend's own error is shown to the user.
+        relayFailed = true;
+        showStatus("TikTok relay could not get this video, trying the backend…", "info");
       } catch (err) {
-        if (err instanceof TypeError || err.name === "AbortError") {
-          relayFailed = true; // relay unreachable/timed out -> try backend below
-          showStatus("TikTok relay reach kora jayni, backend diye try korchi…", "info");
-        } else {
-          throw err; // relay answered ok:false -> show its error, stop here
-        }
+        relayFailed = true; // relay unreachable/timed out -> try backend below
+        showStatus("TikTok relay is unreachable, trying the backend…", "info");
       }
       if (!relayFailed) return;
     }
@@ -242,36 +256,36 @@ async function analyzeLink() {
           currentMedia = fbData;
           renderPreview(fbData);
           clearStatus();
+          fillDurationInBackground(url);
           return;
         }
-        throw new Error(fb.error || fb.message || "Facebook link theke video pawa jayni.");
+        // Same as TikTok — fall through to the backend (needed for
+        // photo posts, which the relay cannot extract).
+        relayFailed = true;
+        showStatus("Facebook relay could not get this video, trying the backend…", "info");
       } catch (err) {
-        if (err instanceof TypeError || err.name === "AbortError") {
-          relayFailed = true;
-          showStatus("Facebook relay reach kora jayni, backend diye try korchi…", "info");
-        } else {
-          throw err; // relay answered ok:false -> show its error, stop here
-        }
+        relayFailed = true;
+        showStatus("Facebook relay is unreachable, trying the backend…", "info");
       }
       if (!relayFailed) return;
     }
 
-    showStatus("Server waking up, please wait… first use-e ~10s lagte pare (Render cold start).", "info");
+    showStatus("Server is waking up, please wait… first use can take ~10 seconds (Render cold start).", "info");
     const res = await fetchWithTimeout(`${API_BASE}/api/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url, cookies: cookies || null })
     }, TIMEOUT_BACKEND, 1);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || "Link process kora jayni.");
+    if (!res.ok) throw new Error(data.detail || "Could not process this link.");
 
     currentMedia = { ...data, engineType: "backend", originalUrl: url };
     renderPreview(currentMedia);
     clearStatus();
   } catch (err) {
     const msg = err && err.name === "AbortError"
-      ? "Server respond korte deri korche (timeout). Server waking up hote pare — abar try korun."
-      : "Error: " + (err.message || "Link process kora jayni.");
+      ? "The server is taking too long to respond (timeout). It may be waking up — please try again."
+      : "Error: " + (err.message || "Could not process this link.");
     showStatus(msg, "error");
     if (hint) hint.style.display = "block";
   } finally {
@@ -280,12 +294,83 @@ async function analyzeLink() {
   }
 }
 
+// FIX: relay paths (YouTube/TikTok/Facebook) return no duration, so ask the
+// backend once in the background and fill it into the card when it answers.
+// Best-effort and silent — the card simply stays without a duration on failure.
+async function fillDurationInBackground(url) {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE}/api/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, cookies: null })
+    }, TIMEOUT_BACKEND, 0);
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    if (!data || !data.duration) return;
+    if (!currentMedia || currentMedia.originalUrl !== url) return;
+    currentMedia.duration = data.duration;
+    const el = document.getElementById("resDuration");
+    if (el) el.textContent = "Duration: " + formatDuration(data.duration);
+  } catch (_) { /* silent */ }
+}
+
+function formatDuration(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  const ss = String(s).padStart(2, "0");
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 /* ---------- Preview ---------- */
+
+// FIX: the Format dropdown now adapts the other controls — MP3 shows audio
+// bitrates, GIF hides Quality and notes the 10-second cap, MP4 shows resolutions.
+function updateModeControls() {
+  const sel = document.getElementById("modeSelect");
+  const q = document.getElementById("qualitySelect");
+  const hint = document.getElementById("gifHint");
+  if (!sel || !q) return;
+  const mode = sel.value;
+  if (mode === "audio") {
+    q.innerHTML = `<option value="320" selected>320 kbps</option><option value="192">192 kbps</option><option value="128">128 kbps</option>`;
+    q.style.display = "";
+    if (hint) hint.style.display = "none";
+  } else if (mode === "gif") {
+    q.style.display = "none";
+    if (hint) hint.style.display = "block";
+  } else {
+    const res = (currentMedia && currentMedia.resolutions) || [1080, 720, 480, 360];
+    q.innerHTML = res.map(r => `<option value="${r}" ${r === 720 ? "selected" : ""}>${r}p</option>`).join("");
+    q.style.display = "";
+    if (hint) hint.style.display = "none";
+  }
+}
 
 function renderPreview(data) {
   const box = document.getElementById("resultBox");
   const hint = document.getElementById("resultHint");
   if (hint) hint.style.display = "none";
+  // FIX: photo posts (Instagram/Facebook) get a photo card instead of video
+  // controls — a photo has no format, quality or trim.
+  if (data.mediaType === "image") {
+    box.innerHTML = `
+      <div class="preview-grid">
+        <img class="thumb" src="${esc(data.thumbnail)}" alt="Photo" onerror="this.style.display='none'" />
+        <div>
+          <span class="badge">${esc(data.platform)} • PHOTO</span>
+          <h3 style="margin: 8px 0; font-size: 1.05rem;">${esc(data.title)}</h3>
+          <p style="color: var(--muted); font-size: 0.82rem;">Creator: ${esc(data.uploader)}</p>
+        </div>
+      </div>
+      <div class="action-bar">
+        <button class="btn-primary" id="saveVaultBtn" onclick="downloadMedia(true)">⚡ Save Photo to Vault</button>
+        <button class="btn-secondary" id="directDlBtn" onclick="downloadMedia(false)">⬇ Download Photo</button>
+      </div>
+    `;
+    box.style.display = "block";
+    return;
+  }
   const resOptions = (data.resolutions || [1080, 720, 480]).map(r => `<option value="${r}" ${r === 720 ? "selected" : ""}>${r}p</option>`).join("");
 
   box.innerHTML = `
@@ -295,11 +380,12 @@ function renderPreview(data) {
         <span class="badge">${esc(data.platform)}</span>
         <h3 style="margin: 8px 0; font-size: 1.05rem;">${esc(data.title)}</h3>
         <p style="color: var(--muted); font-size: 0.82rem;">Creator: ${esc(data.uploader)}</p>
+        <p style="color: var(--muted); font-size: 0.82rem;" id="resDuration">${data.duration ? "Duration: " + formatDuration(data.duration) : ""}</p>
       </div>
     </div>
 
     <div class="controls-row">
-      <select id="modeSelect" aria-label="Format">
+      <select id="modeSelect" aria-label="Format" onchange="updateModeControls()">
         <option value="video">MP4 Video</option>
         <option value="audio">MP3 Audio</option>
         <option value="gif">GIF</option>
@@ -308,6 +394,7 @@ function renderPreview(data) {
       <input type="text" id="startTime" placeholder="Trim Start (00:00:05)" />
       <input type="text" id="endTime" placeholder="Trim End (00:00:20)" />
     </div>
+    <p id="gifHint" style="display:none; color: var(--muted); font-size: 0.82rem; margin: 2px 0 8px;">GIF is limited to the first 10 seconds (or your trim).</p>
 
     <div class="action-bar">
       <button class="btn-primary" id="saveVaultBtn" onclick="downloadMedia(true)">⚡ Save to Offline Vault</button>
@@ -315,16 +402,20 @@ function renderPreview(data) {
     </div>
   `;
   box.style.display = "block";
+  updateModeControls();
+  // FIX: scroll the result into view so the Save/Download buttons are not
+  // left half-hidden behind the fixed bottom nav after Analyze.
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 /* ---------- Vault helpers ---------- */
 
 function getAllVaultItems() {
   return new Promise((resolve, reject) => {
-    if (!db) { reject(new Error("Vault ekhono ready hoyni.")); return; }
+    if (!db) { reject(new Error("The Vault is not ready yet.")); return; }
     const req = db.transaction("media", "readonly").objectStore("media").getAll();
     req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(new Error("Vault pora jayni."));
+    req.onerror = () => reject(new Error("Could not read the Vault."));
   });
 }
 
@@ -342,7 +433,7 @@ function addVaultItem(item) {
     const tx = db.transaction("media", "readwrite");
     const req = tx.objectStore("media").add(item);
     // FIX: tx.onerror — quota/full er clear error message.
-    tx.onerror = () => reject(new Error("Vault full / storage quota sesh — purono video delete kore abar try korun."));
+    tx.onerror = () => reject(new Error("Vault is full / storage quota reached — delete old videos and try again."));
     tx.oncomplete = () => resolve(req.result);
   });
 }
@@ -372,9 +463,9 @@ async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformNa
   const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(filename)}`;
   if (saveOffline) {
     showStatus("Saving to Vault…", "info");
-    const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_EXTRACT, 1);
-    if (!fileRes.ok) throw new Error("Offline Vault-e save kora jayni.");
-    const blob = await fileRes.blob();
+    const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_DOWNLOAD, 1);
+    if (!fileRes.ok) throw new Error("Could not save to the Offline Vault.");
+    const blob = await blobWithTimeout(fileRes, TIMEOUT_DOWNLOAD);
     await addVaultItem({
       title: currentMedia.title,
       platform: platformName,
@@ -386,20 +477,20 @@ async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformNa
     });
     if (navigator.vibrate) navigator.vibrate(15);
     const count = await vaultCount();
-    toast(`✅ Vault-e save hoyeche! (${count} items)`, {
+    toast(`✅ Saved to Vault! (${count} items)`, {
       kind: "success",
       actionLabel: "View in Vault",
       action: () => switchTab("vault", document.querySelectorAll(".nav-btn")[1])
     });
-    showStatus("✅ Vault-e save hoyeche — internet charai dekhte parben.", "success");
+    showStatus("✅ Saved to Vault — you can watch it offline.", "success");
   } else {
     // FIX: prefer fetching the proxy as a blob and clicking an object URL,
     // so a real file download happens. Old anchor method kept as fallback.
     showStatus("Downloading…", "info");
     try {
-      const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_EXTRACT, 1);
-      if (!fileRes.ok) throw new Error("Download kora jayni.");
-      const blob = await fileRes.blob();
+      const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_DOWNLOAD, 1);
+      if (!fileRes.ok) throw new Error("Download failed.");
+      const blob = await blobWithTimeout(fileRes, TIMEOUT_DOWNLOAD);
       triggerBlobDownload(blob, filename);
     } catch (_) {
       const a = document.createElement("a");
@@ -411,8 +502,8 @@ async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformNa
       a.click();
       a.remove();
     }
-    toast("⬇ Download shuru hoyeche.", { kind: "success" });
-    showStatus("⬇ Download shuru hoyeche.", "success");
+    toast("⬇ Download started.", { kind: "success" });
+    showStatus("⬇ Download started.", "success");
   }
 }
 
@@ -428,12 +519,19 @@ function triggerBlobDownload(blob, filename) {
 }
 
 async function downloadMedia(saveOffline) {
-  if (!currentMedia) { toast("Age ekta link Analyze korun.", { kind: "error" }); return; }
-  const mode = document.getElementById("modeSelect").value;
-  const quality = parseInt(document.getElementById("qualitySelect").value) || 720;
-  const start_time = document.getElementById("startTime").value.trim() || null;
-  const end_time = document.getElementById("endTime").value.trim() || null;
+  if (!currentMedia) { toast("Analyze a link first.", { kind: "error" }); return; }
+  // FIX: photo cards have no mode/quality/trim controls — guard every read.
+  const modeEl = document.getElementById("modeSelect");
+  const mode = modeEl ? modeEl.value : (currentMedia.mediaType === "image" ? "photo" : "video");
+  const qualityEl = document.getElementById("qualitySelect");
+  const quality = qualityEl ? (parseInt(qualityEl.value) || 720) : 720;
+  const startEl = document.getElementById("startTime"), endEl = document.getElementById("endTime");
+  const start_time = (startEl ? startEl.value.trim() : "") || null;
+  const end_time = (endEl ? endEl.value.trim() : "") || null;
   const cookies = document.getElementById("cookieInput").value.trim() || null;
+  if (currentMedia.duration && currentMedia.duration > 600) {
+    showStatus("Long video — download may take a couple of minutes, please wait…", "info");
+  }
 
   const needsTrimOrGif = Boolean(start_time || end_time || mode === "gif");
 
@@ -441,7 +539,7 @@ async function downloadMedia(saveOffline) {
   setBusy(true, saveOffline ? "Saving to Vault…" : "Preparing download…");
 
   try {
-    const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : "mp4";
+    const ext = mode === "audio" ? "mp3" : mode === "gif" ? "gif" : mode === "photo" ? "jpg" : "mp4";
     const asciiSafe = currentMedia.title.replace(/[^\x20-\x7E]/g, "").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 40) || "Save2Offline_Media";
     const filename = `${asciiSafe}${needsTrimOrGif ? "_trimmed" : ""}.${ext}`;
 
@@ -449,25 +547,25 @@ async function downloadMedia(saveOffline) {
     if (saveOffline) {
       const dup = await findDuplicate(mode, quality);
       if (dup) {
-        toast("Already in Vault — ei video agei save kora ache.", {
+        toast("Already in Vault — this video is already saved.", {
           kind: "info",
           actionLabel: "View in Vault",
           action: () => switchTab("vault", document.querySelectorAll(".nav-btn")[1])
         });
-        showStatus("Already in Vault — ei video agei save kora ache.", "info");
+        showStatus("Already in Vault — this video is already saved.", "info");
         return;
       }
     }
 
     if (currentMedia.engineType === "youtube" && !needsTrimOrGif) {
-      showStatus("Preparing HD Stream… (eta ~10s)", "info");
+      showStatus("Preparing HD stream… (about 10s)", "info");
       const res = await fetchWithTimeout(`${YT_RELAY_BASE}/extract`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ videoId: currentMedia.videoId, mode, quality })
-      }, TIMEOUT_EXTRACT, 1);
+      }, TIMEOUT_DOWNLOAD, 1);
       const data = await res.json().catch(() => ({}));
-      if (!data.ok || !data.url) throw new Error(data.error || "YouTube stream pawa jayni.");
+      if (!data.ok || !data.url) throw new Error(data.error || "Could not get the YouTube stream.");
       await saveOrDownloadFromProxy(data.url, filename, saveOffline, "YouTube", mode, quality);
       return;
     }
@@ -488,7 +586,7 @@ async function downloadMedia(saveOffline) {
       }
     }
 
-    showStatus("Merging Audio & Video… (eta ~10s)", "info");
+    showStatus("Merging audio & video… (about 10s)", "info");
     const res = await fetchWithTimeout(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -496,14 +594,20 @@ async function downloadMedia(saveOffline) {
         url: currentMedia.originalUrl,
         mode, quality, start_time, end_time, cookies
       })
-    }, TIMEOUT_EXTRACT, 1);
+    }, TIMEOUT_DOWNLOAD, 1);
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Download byartho hoyeche.");
+      throw new Error(err.detail || "Download failed.");
     }
 
-    const blob = await res.blob();
+    const blob = await blobWithTimeout(res, TIMEOUT_DOWNLOAD);
+    // FIX: photo downloads take their real extension from the file type.
+    let finalFilename = filename;
+    if (mode === "photo" && blob.type) {
+      const photoExt = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
+      finalFilename = filename.replace(/\.[a-z0-9]+$/i, "." + photoExt);
+    }
 
     if (saveOffline) {
       showStatus("Saving to Vault…", "info");
@@ -518,22 +622,22 @@ async function downloadMedia(saveOffline) {
       });
       if (navigator.vibrate) navigator.vibrate(15);
       const count = await vaultCount();
-      toast(`✅ Vault-e save hoyeche! (${count} items)`, {
+      toast(`✅ Saved to Vault! (${count} items)`, {
         kind: "success",
         actionLabel: "View in Vault",
         action: () => switchTab("vault", document.querySelectorAll(".nav-btn")[1])
       });
-      showStatus("✅ Vault-e save hoyeche — internet charai dekhte parben.", "success");
+      showStatus("✅ Saved to Vault — you can watch it offline.", "success");
     } else {
       showStatus("Downloading…", "info");
-      triggerBlobDownload(blob, filename);
-      toast("⬇ Download shuru hoyeche.", { kind: "success" });
-      showStatus("⬇ Download shuru hoyeche.", "success");
+      triggerBlobDownload(blob, finalFilename);
+      toast("⬇ Download started.", { kind: "success" });
+      showStatus("⬇ Download started.", "success");
     }
   } catch (err) {
     const msg = err && err.name === "AbortError"
-      ? "Download timeout hoyeche — server waking up hote pare, abar try korun."
-      : "Error: " + (err.message || "Download byartho hoyeche.");
+      ? "Download timed out — the server may be waking up, please try again."
+      : "Error: " + (err.message || "Download failed.");
     showStatus(msg, "error");
   } finally {
     setBusy(false);
@@ -563,7 +667,7 @@ function renderVault() {
       ? `${items.length} Items • ${formatBytes(totalSize)}`
       : `${items.length} Items`;
     if (!items.length) {
-      grid.innerHTML = `<p style="color:var(--muted);">Vault ekhono khali. Extract tab theke jekono video save korun.</p>`;
+      grid.innerHTML = `<p style="color:var(--muted);">Your Vault is empty. Save any video from the Extract tab.</p>`;
       return;
     }
     grid.innerHTML = items.map(item => {
@@ -587,7 +691,7 @@ function renderVault() {
           </div>
         `;
       }
-      const preview = item.type === "gif"
+      const preview = (item.type === "gif" || item.type === "photo")
         ? `<img src="${url}" />`
         : `<video src="${url}" controls preload="metadata"></video>`;
       return `
@@ -605,18 +709,18 @@ function renderVault() {
     }).join("");
   };
   req.onerror = () => {
-    if (grid) grid.innerHTML = `<p style="color:var(--muted);">Vault load kora jayni. Page refresh kore abar try korun.</p>`;
+    if (grid) grid.innerHTML = `<p style="color:var(--muted);">Could not load the Vault. Refresh the page and try again.</p>`;
   };
 }
 
 // FIX: confirm before delete + revoke object URLs on delete.
 function deleteVaultItem(id) {
-  if (!confirm("Ei video ta Vault theke delete korben?")) return;
+  if (!confirm("Delete this video from the Vault?")) return;
   if (!db) return;
   const tx = db.transaction("media", "readwrite");
   tx.objectStore("media").delete(id);
-  tx.oncomplete = () => { revokeUrls(vaultObjectUrls); renderVault(); toast("🗑 Vault theke delete kora hoyeche.", { kind: "info" }); };
-  tx.onerror = () => toast("Delete kora jayni.", { kind: "error" });
+  tx.oncomplete = () => { revokeUrls(vaultObjectUrls); renderVault(); toast("🗑 Deleted from the Vault.", { kind: "info" }); };
+  tx.onerror = () => toast("Could not delete.", { kind: "error" });
 }
 
 /* ---------- Reels feed ---------- */
@@ -635,7 +739,7 @@ function renderReels() {
     if (reelsObserver) { reelsObserver.disconnect(); reelsObserver = null; }
     revokeUrls(reelsObjectUrls);
     if (!videos.length) {
-      container.innerHTML = `<div class="reel-slide"><p style="color:var(--muted);">Reels feeder jonno age ontoto 1 ti video Offline Vault-e save korun.</p></div>`;
+      container.innerHTML = `<div class="reel-slide"><p style="color:var(--muted);">Save at least 1 video to the Offline Vault to see it in the Reels Feed.</p></div>`;
       return;
     }
 
@@ -658,16 +762,22 @@ function renderReels() {
           </div>
         `;
       }
-      // FIX: proper overlay structure — title row + mute pill row.
+      // FIX: reels play WITH sound by default. Browsers only allow sound
+      // after a user gesture, so if autoplay-with-sound is blocked we fall
+      // back to muted + a "Tap for sound" hint, and the next tap unmutes.
       return `
         <div class="reel-slide">
-          <video src="${url}" loop playsinline muted onclick="this.paused ? this.play() : this.pause()"></video>
+          <video src="${url}" loop playsinline ${reelsSoundOn ? "" : "muted"} preload="metadata" onclick="this.paused ? this.play() : this.pause()"></video>
+          <div class="sound-hint" style="display:none; position:absolute; top:14px; left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.85); padding:8px 14px; border-radius:999px; font-size:0.82rem; white-space:nowrap;">🔊 Tap for sound</div>
           <div class="reel-overlay">
             <div class="reel-info">
               <span class="badge">${esc(v.platform)} • OFFLINE</span>
               <h4>${esc(v.title)}</h4>
             </div>
-            <button class="mute-pill" type="button" onclick="toggleMute(this)">🔇 Muted</button>
+            <div style="display:flex; gap:8px; flex-shrink:0;">
+              <button class="mute-pill" type="button" onclick="toggleMute(this)">${reelsSoundOn ? "🔊 Sound On" : "🔇 Muted"}</button>
+              <button class="mute-pill" type="button" onclick="downloadReel(this)">⬇ Download</button>
+            </div>
           </div>
         </div>
       `;
@@ -677,21 +787,69 @@ function renderReels() {
       entries.forEach(entry => {
         const vid = entry.target.querySelector("video");
         if (!vid) return;
-        if (entry.isIntersecting) vid.play().catch(() => {});
-        else vid.pause();
+        if (entry.isIntersecting) {
+          vid.muted = !reelsSoundOn;
+          const p = vid.play();
+          if (p) p.catch(() => {
+            // Browser blocked autoplay with sound: play muted instead and
+            // show the "Tap for sound" hint. The next tap unmutes.
+            reelsSoundBlocked = true;
+            vid.muted = true;
+            vid.play().catch(() => {});
+            const h = entry.target.querySelector(".sound-hint");
+            if (h) h.style.display = "block";
+          });
+        } else vid.pause();
       });
     }, { threshold: 0.7 });
 
     document.querySelectorAll(".reel-slide").forEach(slide => reelsObserver.observe(slide));
+
+    // First tap anywhere in the feed unmutes (after a gesture, browsers
+    // allow sound). Only needed when autoplay-with-sound was blocked.
+    container.onpointerdown = () => {
+      if (!reelsSoundBlocked) return;
+      reelsSoundBlocked = false;
+      reelsSoundOn = true;
+      document.querySelectorAll(".reel-slide video").forEach(v => { v.muted = false; });
+      document.querySelectorAll(".sound-hint").forEach(h => { h.style.display = "none"; });
+      document.querySelectorAll(".reel-slide .mute-pill").forEach(b => {
+        if (b.textContent.includes("Muted")) b.textContent = "🔊 Sound On";
+      });
+      const current = document.querySelector(".reel-slide video:not([paused])");
+      if (current && current.paused) current.play().catch(() => {});
+    };
   };
 }
 
 function toggleMute(btn) {
+  reelsSoundOn = !reelsSoundOn;
+  reelsSoundBlocked = false;
+  document.querySelectorAll(".reel-slide video").forEach(v => { v.muted = !reelsSoundOn; });
+  document.querySelectorAll(".reel-slide .mute-pill").forEach(b => {
+    if (b.textContent.includes("Muted") || b.textContent.includes("Sound On")) {
+      b.textContent = reelsSoundOn ? "🔊 Sound On" : "🔇 Muted";
+    }
+  });
   const slide = btn.closest(".reel-slide");
   const vid = slide ? slide.querySelector("video") : null;
-  if (!vid) return;
-  vid.muted = !vid.muted;
-  btn.textContent = vid.muted ? "🔇 Muted" : "🔊 Sound On";
+  if (vid && reelsSoundOn && vid.paused) vid.play().catch(() => {});
+}
+
+// FIX: download the reel's video file straight from the Vault blob.
+function downloadReel(btn) {
+  const slide = btn.closest(".reel-slide");
+  const vid = slide ? slide.querySelector("video") : null;
+  const title = slide ? (slide.querySelector("h4") ? slide.querySelector("h4").textContent : "Save2Offline_Reel") : "Save2Offline_Reel";
+  if (!vid || !vid.src) { toast("Video is not ready yet.", { kind: "error" }); return; }
+  const safe = title.replace(/[^\x20-\x7E]/g, "").replace(/[\\/:*?"<>|]/g, "").trim().slice(0, 40) || "Save2Offline_Reel";
+  const a = document.createElement("a");
+  a.href = vid.src;
+  a.download = safe + ".mp4";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast("⬇ Download started.", { kind: "success" });
 }
 
 if ("serviceWorker" in navigator) {

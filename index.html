@@ -206,10 +206,12 @@
     </div>
 
     <div class="omnibox">
-      <div class="input-row">
+      <!-- FIX: a real <form> so Enter in the URL box submits Analyze reliably
+           (the old keydown listener did not fire in every browser). -->
+      <form class="input-row" id="analyzeForm" onsubmit="event.preventDefault(); analyzeLink();">
         <input type="text" id="urlInput" placeholder="Paste YouTube, Facebook, TikTok, Instagram, or X link..." />
-        <button class="btn-primary" id="analyzeBtn" onclick="analyzeLink()">Analyze</button>
-      </div>
+        <button class="btn-primary" id="analyzeBtn" type="submit">Analyze</button>
+      </form>
       <!-- Inline status: live feedback while analyzing / on error (no more silent hangs) -->
       <div id="statusBox" role="status" aria-live="polite"></div>
       <details class="cookie-drawer">
@@ -257,6 +259,6 @@
   <button class="nav-btn" onclick="switchTab('reels', this)">🎬 Reels Feed</button>
 </nav>
 
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
