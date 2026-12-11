@@ -463,13 +463,13 @@ function setBusy(busy, label) {
   if (label) showStatus(label, "info");
 }
 
-async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformName, mode, quality) {
+async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformName, mode, quality, timeoutMs = TIMEOUT_DOWNLOAD, retries = 1) {
   const proxyUrl = `${YT_RELAY_BASE}/proxy?url=${encodeURIComponent(rawUrl)}&name=${encodeURIComponent(filename)}`;
   if (saveOffline) {
     showStatus("Saving to Vault…", "info");
-    const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_DOWNLOAD, 1);
+    const fileRes = await fetchWithTimeout(proxyUrl, {}, timeoutMs, retries);
     if (!fileRes.ok) throw new Error("Could not save to the Offline Vault.");
-    const blob = await blobWithTimeout(fileRes, TIMEOUT_DOWNLOAD);
+    const blob = await blobWithTimeout(fileRes, timeoutMs);
     await addVaultItem({
       title: currentMedia.title,
       platform: platformName,
@@ -492,9 +492,9 @@ async function saveOrDownloadFromProxy(rawUrl, filename, saveOffline, platformNa
     // so a real file download happens. Old anchor method kept as fallback.
     showStatus("Downloading…", "info");
     try {
-      const fileRes = await fetchWithTimeout(proxyUrl, {}, TIMEOUT_DOWNLOAD, 1);
+      const fileRes = await fetchWithTimeout(proxyUrl, {}, timeoutMs, retries);
       if (!fileRes.ok) throw new Error("Download failed.");
-      const blob = await blobWithTimeout(fileRes, TIMEOUT_DOWNLOAD);
+      const blob = await blobWithTimeout(fileRes, timeoutMs);
       triggerBlobDownload(blob, filename);
     } catch (_) {
       const a = document.createElement("a");
@@ -561,36 +561,52 @@ async function downloadMedia(saveOffline) {
       }
     }
 
-    if (currentMedia.engineType === "youtube" && !needsTrimOrGif) {
-      showStatus("Preparing HD stream… (about 10s)", "info");
-      const res = await fetchWithTimeout(`${YT_RELAY_BASE}/extract`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ videoId: currentMedia.videoId, mode, quality })
-      }, TIMEOUT_DOWNLOAD, 1);
-      const data = await res.json().catch(() => ({}));
-      if (!data.ok || !data.url) throw new Error(data.error || "Could not get the YouTube stream.");
-      await saveOrDownloadFromProxy(data.url, filename, saveOffline, "YouTube", mode, quality);
-      return;
+    // FIX: YouTube audio goes straight to the backend — the relay proxy
+    // streams googlevideo audio at ~3 KB/s (YouTube throttles datacenter
+    // IPs), so MP3 downloads hung for minutes. Video still tries the fast
+    // relay first; any relay failure falls through to the backend merge.
+    if (currentMedia.engineType === "youtube" && !needsTrimOrGif && mode !== "audio") {
+      try {
+        showStatus("Preparing HD stream… (about 10s)", "info");
+        const res = await fetchWithTimeout(`${YT_RELAY_BASE}/extract`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ videoId: currentMedia.videoId, mode, quality })
+        }, TIMEOUT_DOWNLOAD, 1);
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok || !data.url) throw new Error(data.error || "Could not get the YouTube stream.");
+        await saveOrDownloadFromProxy(data.url, filename, saveOffline, "YouTube", mode, quality, 45000, 0);
+        return;
+      } catch (relayErr) {
+        showStatus("Direct stream failed, trying the backend…", "info");
+      }
     }
 
     if (currentMedia.engineType === "tiktok" && !needsTrimOrGif) {
       const targetStream = mode === "audio" ? currentMedia.directAudio : currentMedia.directVideo;
       if (targetStream) {
-        await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "TikTok", mode, quality);
-        return;
+        try {
+          await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "TikTok", mode, quality, 45000, 0);
+          return;
+        } catch (relayErr) {
+          showStatus("Direct stream failed, trying the backend…", "info");
+        }
       }
     }
 
     if (currentMedia.engineType === "facebook" && !needsTrimOrGif && mode === "video") {
       const targetStream = quality >= 720 ? currentMedia.hdUrl : currentMedia.sdUrl;
       if (targetStream) {
-        await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "Facebook", mode, quality);
-        return;
+        try {
+          await saveOrDownloadFromProxy(targetStream, filename, saveOffline, "Facebook", mode, quality, 45000, 0);
+          return;
+        } catch (relayErr) {
+          showStatus("Direct stream failed, trying the backend…", "info");
+        }
       }
     }
 
-    showStatus("Merging audio & video… (about 10s)", "info");
+    showStatus(mode === "audio" ? "Preparing audio… (about 10s)" : mode === "gif" ? "Making your GIF… (about 10s)" : mode === "photo" ? "Downloading photo…" : "Merging audio & video… (about 10s)", "info");
     const res = await fetchWithTimeout(`${API_BASE}/api/download`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
