@@ -534,6 +534,40 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
 
+// FIX (v31): background downloads — Render's free tier kills connections
+// after ~270s, so long/slow downloads (Facebook long videos, slow
+// Instagram fetches) can never finish on the synchronous endpoint. The
+// backend runs them as a job (one at a time) and we poll until it is ready.
+async function downloadViaJob(url, mode, quality, start_time, end_time, cookies) {
+  showStatus("Preparing in the background… this can take a few minutes for long videos. Keep this tab open — it will download by itself when ready.", "info");
+  const createRes = await fetchWithTimeout(`${API_BASE}/api/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, mode, quality, start_time, end_time, cookies })
+  }, TIMEOUT_BACKEND, 0);
+  const created = await createRes.json().catch(() => ({}));
+  if (!createRes.ok || !created.job_id) throw new Error(created.detail || "Could not start the background download.");
+  const jobId = created.job_id;
+  const started = Date.now();
+  while (Date.now() - started < 30 * 60 * 1000) {
+    await new Promise(r => setTimeout(r, 10000));
+    const stRes = await fetchWithTimeout(`${API_BASE}/api/jobs/${jobId}`, {}, TIMEOUT_BACKEND, 0);
+    const st = await stRes.json().catch(() => ({}));
+    if (!stRes.ok) throw new Error(st.detail || "Background download status check failed.");
+    if (st.status === "done") {
+      showStatus("Your download is ready — starting…", "success");
+      const fileRes = await fetchWithTimeout(`${API_BASE}/api/jobs/${jobId}/download`, {}, TIMEOUT_DOWNLOAD, 0);
+      if (!fileRes.ok) throw new Error("Download is ready but the file could not be fetched.");
+      return await blobWithTimeout(fileRes, TIMEOUT_DOWNLOAD);
+    }
+    if (st.status === "failed") throw new Error(st.error || "Background download failed.");
+    const pct = typeof st.progress === "number" && st.progress > 0 ? ` (${st.progress}%)` : "";
+    const waiting = st.status === "queued" ? "Waiting for the previous download to finish… " : "";
+    showStatus(`Preparing in the background…${pct} ${waiting}Keep this tab open — it will download by itself when ready.`, "info");
+  }
+  throw new Error("Background download is taking too long — please try again later.");
+}
+
 async function downloadMedia(saveOffline) {
   if (!currentMedia) { toast("Analyze a link first.", { kind: "error" }); return; }
   // FIX: photo cards have no mode/quality/trim controls — guard every read.
@@ -618,22 +652,40 @@ async function downloadMedia(saveOffline) {
       }
     }
 
-    showStatus(mode === "audio" ? "Preparing audio… (about 10s)" : mode === "gif" ? "Making your GIF… (about 10s)" : mode === "photo" ? "Downloading photo…" : "Merging audio & video… (can take a couple of minutes on slow connections)", "info");
-    const res = await fetchWithTimeout(`${API_BASE}/api/download`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        url: currentMedia.originalUrl,
-        mode, quality, start_time, end_time, cookies
-      })
-    }, TIMEOUT_DOWNLOAD, 1);
+    // FIX (v31): Facebook videos and long videos go straight to a background
+    // job — the synchronous download dies at Render's ~270s cutoff. Any
+    // other sync download that dies on a network error falls back to a job.
+    const needsBackground = (currentMedia.platform || "").toLowerCase() === "facebook"
+      || (currentMedia.duration && currentMedia.duration > 180);
+    let blob;
+    if (needsBackground) {
+      blob = await downloadViaJob(currentMedia.originalUrl, mode, quality, start_time, end_time, cookies);
+    } else {
+      try {
+        showStatus(mode === "audio" ? "Preparing audio… (about 10s)" : mode === "gif" ? "Making your GIF… (about 10s)" : mode === "photo" ? "Downloading photo…" : "Merging audio & video… (can take a couple of minutes on slow connections)", "info");
+        const res = await fetchWithTimeout(`${API_BASE}/api/download`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            url: currentMedia.originalUrl,
+            mode, quality, start_time, end_time, cookies
+          })
+        }, TIMEOUT_DOWNLOAD, 1);
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Download failed.");
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || "Download failed.");
+        }
+
+        blob = await blobWithTimeout(res, TIMEOUT_DOWNLOAD);
+      } catch (syncErr) {
+        const isNetwork = syncErr instanceof TypeError || syncErr.name === "AbortError"
+          || /failed to fetch|timed out|timeout|network/i.test(syncErr.message || "");
+        if (!isNetwork) throw syncErr;
+        showStatus("Direct download timed out — switching to background download…", "info");
+        blob = await downloadViaJob(currentMedia.originalUrl, mode, quality, start_time, end_time, cookies);
+      }
     }
-
-    const blob = await blobWithTimeout(res, TIMEOUT_DOWNLOAD);
     // FIX: photo downloads take their real extension from the file type.
     let finalFilename = filename;
     if (mode === "photo" && blob.type) {
