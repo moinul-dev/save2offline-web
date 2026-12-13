@@ -628,11 +628,15 @@ async function downloadMedia(saveOffline) {
 
     // FIX: YouTube audio goes straight to the backend — the relay proxy
     // streams googlevideo audio at ~3 KB/s (YouTube throttles datacenter
-    // IPs), so MP3 downloads hung for minutes. Video still tries the fast
-    // relay first; any relay failure falls through to the backend merge.
-    if (currentMedia.engineType === "youtube" && !needsTrimOrGif && mode !== "audio") {
+    // IPs), so MP3 downloads hung for minutes.
+    // FIX (v33): the relay's muxed stream tops out at 360p (itag 18), so
+    // relay-first silently delivered 360p even when 720/1080 was selected.
+    // The backend now delivers true quality fast (H.264+AAC stream-copy),
+    // so the relay is only the fast path for 360p selections; higher
+    // qualities go to the backend (job for long videos, below).
+    if (currentMedia.engineType === "youtube" && !needsTrimOrGif && mode !== "audio" && quality <= 360) {
       try {
-        showStatus("Preparing HD stream… (about 10s)", "info");
+        showStatus("Preparing stream… (about 10s)", "info");
         const res = await fetchWithTimeout(`${YT_RELAY_BASE}/extract`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
