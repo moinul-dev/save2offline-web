@@ -2,229 +2,201 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Save2Offline — Universal Media Studio & Offline Vault</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Save2Offline — Universal Media Studio &amp; Offline Vault</title>
+  <meta name="description" content="Save YouTube, TikTok, Instagram, Facebook and X videos offline in HD with audio. MP4, MP3 and GIF, plus a private Offline Vault that plays without internet." />
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#070a13" />
+  <meta name="theme-color" content="#070b0a" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23070b0a'/%3E%3Cpath d='M32 12v26m0 0 11-11M32 38 21 27' stroke='%232ee6a8' stroke-width='6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M16 48h32' stroke='%23ffb454' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <style>
     :root {
-      --bg: #070a13;
-      --surface: #0f1626;
-      --surface-2: #172036;
-      --primary: #3b82f6;
-      --accent: #8b5cf6;
-      --glow: rgba(99, 102, 241, 0.25);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --border: rgba(255, 255, 255, 0.09);
-      --error: #f87171;
-      --success: #4ade80;
+      --bg: #070b0a; --surface: #0e1513; --surface-2: #16211d; --surface-3: #1c2a25;
+      --primary: #2ee6a8; --primary-ink: #04241a; --accent: #ffb454;
+      --glow: rgba(46, 230, 168, 0.22);
+      --text: #f4f8f6; --muted: #a7bab2; --faint: #7e938a;
+      --border: rgba(167, 186, 178, 0.16); --border-strong: rgba(46, 230, 168, 0.38);
+      --error: #ff8a7a; --success: #2ee6a8; --radius: 20px;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
-      background: radial-gradient(circle at top center, #111936 0%, var(--bg) 55%);
-      color: var(--text); min-height: 100vh; padding-bottom: 110px; overflow-x: hidden;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 480px at 50% -120px, rgba(46, 230, 168, 0.14), transparent 65%),
+        radial-gradient(700px 420px at 88% 8%, rgba(255, 180, 84, 0.07), transparent 60%),
+        var(--bg);
+      color: var(--text); min-height: 100vh; min-height: 100dvh;
+      padding-bottom: 118px; overflow-x: hidden; -webkit-tap-highlight-color: transparent;
     }
-
+    ::selection { background: rgba(46, 230, 168, 0.35); }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     header {
-      padding: 16px 22px; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid var(--border); background: rgba(7, 10, 19, 0.85);
-      backdrop-filter: blur(14px); position: sticky; top: 0; z-index: 50;
+      position: sticky; top: 0; z-index: 50; border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 10, 0.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     }
-    .logo {
-      font-weight: 800; font-size: 1.3rem; letter-spacing: -0.4px;
-      background: linear-gradient(90deg, #60a5fa, #a855f7, #ec4899);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
-    .container { max-width: 880px; margin: 0 auto; padding: 20px 16px 40px; }
-
-    /* Hero & Omnibox */
-    .hero-title { text-align: center; margin: 10px 0 18px; }
-    .hero-title h1 { font-size: 1.55rem; font-weight: 800; margin-bottom: 6px; }
-    .hero-title p { color: var(--muted); font-size: 0.88rem; }
-
-    .omnibox {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-      padding: 18px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.5), 0 0 25px var(--glow);
-    }
+    .header-inner { max-width: 960px; margin: 0 auto; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.22rem; letter-spacing: -0.4px; white-space: nowrap; }
+    .logo-mark { width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center; background: linear-gradient(150deg, #123528, #0a1f18); border: 1px solid var(--border-strong); box-shadow: 0 6px 18px rgba(46, 230, 168, 0.18); }
+    .logo .two { color: var(--primary); }
+    .container { max-width: 960px; margin: 0 auto; padding: 8px 20px 40px; }
+    .hero-title { text-align: center; margin: 38px 0 22px; }
+    .hero-eyebrow { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--primary); border: 1px solid var(--border-strong); border-radius: 999px; padding: 5px 12px; margin-bottom: 16px; background: rgba(46, 230, 168, 0.07); }
+    .hero-title h1 { font-size: clamp(2rem, 5.4vw, 3.3rem); font-weight: 850; letter-spacing: -1.2px; line-height: 1.08; margin-bottom: 12px; text-wrap: balance; }
+    .hero-title h1 .hl { color: var(--primary); }
+    .hero-title p { color: var(--muted); font-size: clamp(0.95rem, 2vw, 1.05rem); line-height: 1.55; max-width: 560px; margin: 0 auto; text-wrap: balance; }
+    .platform-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+    .platform-chips span { font-size: 0.8rem; font-weight: 600; color: var(--muted); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); padding: 6px 13px; border-radius: 999px; }
+    .omnibox { max-width: 780px; margin: 0 auto; background: linear-gradient(180deg, var(--surface-2), var(--surface)); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 42px var(--glow); transition: border-color 0.2s, box-shadow 0.2s; }
+    .omnibox:focus-within { border-color: var(--border-strong); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 52px rgba(46, 230, 168, 0.3); }
     .input-row { display: flex; gap: 10px; }
-    input[type="text"], textarea, select {
-      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-      padding: 13px 15px; border-radius: 12px; font-size: 0.95rem; outline: none; width: 100%;
-    }
-    input:focus, textarea:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
-    button {
-      cursor: pointer; border: none; border-radius: 12px; font-weight: 600;
-      transition: transform 0.12s ease, opacity 0.2s, box-shadow 0.2s;
-    }
+    input[type="text"], textarea, select { background: rgba(7, 11, 10, 0.55); border: 1px solid var(--border); color: var(--text); padding: 15px 16px; border-radius: 14px; font-size: 16px; outline: none; width: 100%; font-family: inherit; transition: border-color 0.2s, box-shadow 0.2s; }
+    input::placeholder, textarea::placeholder { color: var(--faint); }
+    input:focus, textarea:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46, 230, 168, 0.18); }
+    select option { background: var(--surface-2); color: var(--text); }
+    button { cursor: pointer; border: none; border-radius: 14px; font-weight: 700; font-family: inherit; transition: transform 0.12s ease, opacity 0.2s, box-shadow 0.2s, background 0.2s; }
     button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff;
-      padding: 13px 22px; white-space: nowrap; box-shadow: 0 4px 15px rgba(99, 102, 241, 0.35);
-    }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 11px 16px; font-size: 0.88rem; }
-
-    /* Inline status line under the input (replaces silent failures / alert-only feedback) */
-    #statusBox {
-      display: none; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
-      font-size: 0.86rem; line-height: 1.45;
-    }
-    #statusBox.info { display: block; background: rgba(59, 130, 246, 0.14); color: #bfdbfe; border: 1px solid rgba(59, 130, 246, 0.3); }
-    #statusBox.error { display: block; background: rgba(248, 113, 113, 0.12); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.35); }
-    #statusBox.success { display: block; background: rgba(74, 222, 128, 0.12); color: #bbf7d0; border: 1px solid rgba(74, 222, 128, 0.35); }
-
-    details.cookie-drawer { margin-top: 14px; font-size: 0.84rem; color: var(--muted); }
-    details.cookie-drawer summary { cursor: pointer; user-select: none; }
-    details.cookie-drawer textarea { margin-top: 8px; height: 72px; font-family: monospace; font-size: 0.78rem; }
-
-    .skeleton {
-      display: none; margin-top: 20px; height: 190px; border-radius: 18px;
-      background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
-      background-size: 200% 100%; animation: shimmer 1.4s infinite;
-    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, #4df0ba, var(--primary) 55%, #17c98c); color: var(--primary-ink); font-size: 1rem; padding: 15px 30px; white-space: nowrap; box-shadow: 0 8px 24px rgba(46, 230, 168, 0.32); }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 10px 30px rgba(46, 230, 168, 0.45); transform: translateY(-1px); }
+    .btn-secondary { background: var(--surface-3); color: var(--text); border: 1px solid var(--border); padding: 12px 18px; font-size: 0.92rem; }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--border-strong); }
+    #statusBox { display: none; margin-top: 12px; padding: 11px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.5; }
+    #statusBox.info { display: block; background: rgba(46, 230, 168, 0.1); color: #c9f7e5; border: 1px solid rgba(46, 230, 168, 0.32); }
+    #statusBox.error { display: block; background: rgba(255, 138, 122, 0.1); color: #ffd9d2; border: 1px solid rgba(255, 138, 122, 0.38); }
+    #statusBox.success { display: block; background: rgba(46, 230, 168, 0.12); color: #c9f7e5; border: 1px solid rgba(46, 230, 168, 0.4); }
+    details.cookie-drawer { margin-top: 14px; font-size: 0.86rem; color: var(--muted); }
+    details.cookie-drawer summary { cursor: pointer; user-select: none; padding: 4px 2px; border-radius: 8px; line-height: 1.45; }
+    details.cookie-drawer summary:hover { color: var(--text); }
+    details.cookie-drawer textarea { margin-top: 8px; height: 76px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+    .cookie-note { margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: var(--faint); }
+    .feature-strip { max-width: 780px; margin: 18px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .feature-card { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .feature-card .f-icon { font-size: 1.25rem; display: block; margin-bottom: 8px; }
+    .feature-card h3 { font-size: 0.94rem; font-weight: 750; margin-bottom: 4px; }
+    .feature-card p { font-size: 0.84rem; color: var(--muted); line-height: 1.5; }
+    .skeleton { display: none; max-width: 780px; margin: 22px auto 0; height: 190px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 25%, var(--surface-3) 50%, var(--surface) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-    .result-card {
-      display: none; margin-top: 20px; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 18px; padding: 20px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
-      scroll-margin-bottom: 110px;
-    }
-    .result-hint {
-      margin-top: 20px; background: var(--surface); border: 1px dashed var(--border);
-      border-radius: 18px; padding: 26px 20px; text-align: center; color: var(--muted);
-      font-size: 0.9rem; line-height: 1.6;
-    }
-    .preview-grid { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; }
-    .thumb { width: 150px; height: 100px; object-fit: cover; border-radius: 12px; background: #000; border: 1px solid var(--border); }
-    .badge {
-      display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 0.72rem;
-      font-weight: 700; background: rgba(99, 102, 241, 0.2); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.3);
-    }
-    /* 2 columns on desktop, 1 column on mobile; selects always full width */
-    .controls-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .result-card { display: none; max-width: 780px; margin: 22px auto 0; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 22px; box-shadow: 0 18px 44px rgba(0,0,0,0.45); scroll-margin-bottom: 120px; }
+    .result-hint { max-width: 780px; margin: 22px auto 0; background: rgba(46, 230, 168, 0.04); border: 1.5px dashed rgba(46, 230, 168, 0.3); border-radius: var(--radius); padding: 30px 22px; text-align: center; color: var(--muted); font-size: 0.94rem; line-height: 1.65; }
+    .result-hint .hint-icon { font-size: 1.6rem; display: block; margin-bottom: 8px; }
+    .preview-grid { display: grid; grid-template-columns: 168px 1fr; gap: 18px; align-items: center; }
+    .thumb { width: 168px; height: 112px; object-fit: cover; border-radius: 14px; background: #000; border: 1px solid var(--border); }
+    .badge { display: inline-block; padding: 4px 11px; border-radius: 999px; font-size: 0.7rem; font-weight: 750; letter-spacing: 0.06em; white-space: nowrap; background: rgba(46, 230, 168, 0.12); color: #7df2c6; border: 1px solid rgba(46, 230, 168, 0.32); }
+    .controls-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
     .controls-row select, .controls-row input { width: 100%; }
-    .action-bar { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; scroll-margin-bottom: 110px; }
-    .action-bar button { flex: 1; min-width: 180px; }
-
-    .tab-view { display: none; scroll-margin-bottom: 110px; }
+    .action-bar { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; scroll-margin-bottom: 120px; }
+    .action-bar button { flex: 1; min-width: 200px; padding-top: 15px; padding-bottom: 15px; }
+    .tab-view { display: none; scroll-margin-bottom: 120px; }
     .tab-view.active { display: block; }
-
-    /* Offline Vault */
-    .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; margin-top: 16px; }
-    .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 26px; }
+    .section-head h2 { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.4px; }
+    .vault-grid > p { grid-column: 1 / -1; text-align: center; padding: 44px 20px; border: 1.5px dashed rgba(46, 230, 168, 0.3); border-radius: var(--radius); background: rgba(46, 230, 168, 0.04); }
+    .reel-slide > p { padding: 24px; text-align: center; line-height: 1.6; }
+    .vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(258px, 1fr)); gap: 16px; margin-top: 18px; }
+    .vault-item { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; transition: border-color 0.2s, transform 0.2s; }
+    .vault-item:hover { border-color: var(--border-strong); transform: translateY(-2px); }
     .vault-item video, .vault-item img { width: 100%; height: 190px; object-fit: cover; background: #000; display: block; }
     .vault-meta { padding: 14px; }
-    .vault-title { font-size: 0.92rem; font-weight: 600; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .broken-card {
-      display: flex; align-items: center; justify-content: center; height: 190px;
-      background: rgba(248, 113, 113, 0.08); color: var(--error); font-size: 0.9rem; font-weight: 600;
-    }
-
-    /* Fullscreen Vertical Reels Feed */
-    .reels-feed {
-      height: calc(100dvh - 150px); min-height: 460px; overflow-y: scroll;
-      scroll-snap-type: y mandatory; border-radius: 18px; background: #000;
-      border: 1px solid var(--border); position: relative;
-    }
-    .reel-slide {
-      height: 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always;
-      position: relative; display: flex; align-items: center; justify-content: center; background: #000;
-    }
+    .vault-title { font-size: 0.93rem; font-weight: 650; line-height: 1.4; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .broken-card { display: flex; align-items: center; justify-content: center; height: 190px; background: rgba(255, 138, 122, 0.08); color: var(--error); font-size: 0.9rem; font-weight: 650; }
+    .reels-feed { max-width: 520px; margin: 22px auto 0; height: calc(100dvh - 190px); min-height: 460px; overflow-y: scroll; scroll-snap-type: y mandatory; border-radius: var(--radius); background: #000; border: 1px solid var(--border); position: relative; scrollbar-width: none; }
+    .reels-feed::-webkit-scrollbar { display: none; }
+    .reel-slide { height: 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always; position: relative; display: flex; align-items: center; justify-content: center; background: #000; }
     .reel-slide video { width: 100%; height: 100%; object-fit: contain; }
-    .reel-overlay {
-      position: absolute; bottom: 16px; left: 14px; right: 14px;
-      background: linear-gradient(transparent, rgba(0, 0, 0, 0.9)); padding: 16px; border-radius: 14px;
-      display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;
-    }
+    .reel-overlay { position: absolute; bottom: 16px; left: 14px; right: 14px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.92)); padding: 18px 16px 16px; border-radius: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
     .reel-info { min-width: 0; flex: 1; }
-    .reel-info h4 { margin-top: 6px; font-size: 0.95rem; line-height: 1.35; word-break: break-word; }
-    .mute-pill {
-      background: rgba(255,255,255,0.18); backdrop-filter: blur(8px); color: #fff;
-      padding: 8px 12px; border-radius: 999px; font-size: 0.78rem; white-space: nowrap; flex-shrink: 0;
-    }
-
-    /* Toast notifications (replace alert() as the only feedback) */
-    #toastContainer {
-      position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
-      z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center;
-      width: min(92vw, 520px); pointer-events: none;
-    }
-    .toast {
-      pointer-events: auto; width: 100%; background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
-      font-size: 0.88rem; line-height: 1.45; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    }
-    .toast.error { border-color: rgba(248, 113, 113, 0.5); }
-    .toast.success { border-color: rgba(74, 222, 128, 0.5); }
-    .toast button {
-      background: var(--primary); color: #fff; padding: 6px 12px; font-size: 0.8rem;
-      border-radius: 8px; white-space: nowrap; flex-shrink: 0;
-    }
-
-    /* Footer: how it works + cold-start note */
-    footer.app-footer {
-      margin-top: 34px; padding: 18px; border: 1px solid var(--border); border-radius: 18px;
-      background: var(--surface); color: var(--muted); font-size: 0.85rem; line-height: 1.7;
-    }
-    footer.app-footer h3 { color: var(--text); font-size: 0.95rem; margin-bottom: 8px; }
-    footer.app-footer ol { padding-left: 20px; }
-    footer.app-footer .cold-note { margin-top: 10px; color: #fbbf24; }
-
-    /* Bottom Navigation */
-    nav.bottom-nav {
-      position: fixed; bottom: 0; left: 0; right: 0; height: 68px;
-      background: rgba(15, 22, 38, 0.95); backdrop-filter: blur(14px);
-      border-top: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center; z-index: 60;
-    }
-    .nav-btn { background: none; color: var(--muted); font-size: 0.85rem; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 14px; }
-    .nav-btn.active { color: #60a5fa; }
-
-    @media (max-width: 520px) {
-      .preview-grid { grid-template-columns: 110px 1fr; }
-      .thumb { width: 110px; height: 80px; }
+    .reel-info h4 { margin-top: 7px; font-size: 0.96rem; line-height: 1.38; word-break: break-word; }
+    .mute-pill { background: rgba(255,255,255,0.16); backdrop-filter: blur(8px); color: #fff; padding: 9px 13px; border-radius: 999px; font-size: 0.79rem; white-space: nowrap; flex-shrink: 0; }
+    #toastContainer { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(92vw, 520px); pointer-events: none; }
+    .toast { pointer-events: auto; width: 100%; background: var(--surface-3); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 13px 15px; font-size: 0.9rem; line-height: 1.45; box-shadow: 0 14px 36px rgba(0,0,0,0.55); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .toast.error { border-color: rgba(255, 138, 122, 0.55); }
+    .toast.success { border-color: rgba(46, 230, 168, 0.55); }
+    .toast button { background: var(--primary); color: var(--primary-ink); padding: 7px 13px; font-size: 0.82rem; border-radius: 9px; white-space: nowrap; flex-shrink: 0; }
+    footer.app-footer { max-width: 780px; margin: 26px auto 0; padding: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--muted); font-size: 0.9rem; line-height: 1.65; }
+    footer.app-footer h3 { color: var(--text); font-size: 1.02rem; font-weight: 800; margin-bottom: 14px; }
+    footer.app-footer ol { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: step; }
+    footer.app-footer li { counter-increment: step; background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    footer.app-footer li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; margin-bottom: 9px; background: rgba(46, 230, 168, 0.14); color: var(--primary); font-weight: 800; font-size: 0.85rem; border: 1px solid rgba(46, 230, 168, 0.35); }
+    footer.app-footer b { color: var(--text); }
+    footer.app-footer .cold-note { margin-top: 14px; color: #ffd9a0; background: rgba(255, 180, 84, 0.08); border: 1px solid rgba(255, 180, 84, 0.25); border-radius: 12px; padding: 10px 13px; font-size: 0.86rem; }
+    nav.bottom-nav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: min(540px, calc(100vw - 28px)); background: rgba(14, 21, 19, 0.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); display: flex; gap: 6px; padding: 7px; z-index: 60; }
+    .nav-btn { flex: 1; background: none; color: var(--muted); font-size: 0.86rem; font-weight: 650; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 6px; border-radius: 16px; white-space: nowrap; }
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active { color: var(--primary-ink); background: linear-gradient(135deg, #4df0ba, var(--primary)); box-shadow: 0 6px 18px rgba(46, 230, 168, 0.3); }
+    @media (max-width: 640px) {
+      .container { padding: 4px 16px 32px; }
+      .header-inner { padding: 12px 16px; }
+      .hero-title { margin: 26px 0 18px; }
+      .omnibox { padding: 16px; }
       .input-row { flex-direction: column; }
+      .btn-primary { width: 100%; }
+      .feature-strip { grid-template-columns: 1fr; gap: 10px; }
+      .feature-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; }
+      .feature-card p { font-size: 0.82rem; }
+      .feature-card .f-icon { margin-bottom: 0; }
+      .preview-grid { grid-template-columns: 116px 1fr; gap: 14px; }
+      .thumb { width: 116px; height: 84px; }
       .controls-row { grid-template-columns: 1fr; }
+      .action-bar button { min-width: 100%; }
+      footer.app-footer ol { grid-template-columns: 1fr; }
+      .reels-feed { height: calc(100dvh - 176px); }
+    }
+    @media (max-width: 400px) {
+      .logo { font-size: 1.08rem; }
+      .logo-mark { width: 32px; height: 32px; }
+      header .badge { font-size: 0.62rem; padding: 4px 8px; }
+      .nav-btn { font-size: 0.8rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     }
   </style>
 </head>
 <body>
-
 <header>
-  <div class="logo">Save2Offline</div>
-  <span class="badge">PWA • OFFLINE VAULT</span>
+  <div class="header-inner">
+    <div class="logo">
+      <span class="logo-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 64 64" fill="none"><path d="M32 10v28m0 0 12-12M32 38 20 26" stroke="#2ee6a8" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 52h36" stroke="#ffb454" stroke-width="7" stroke-linecap="round"/></svg></span>
+      <span>Save<span class="two">2</span>Offline</span>
+    </div>
+    <span class="badge">PWA • OFFLINE VAULT</span>
+  </div>
 </header>
-
 <div class="container">
   <!-- TAB 1: EXTRACTOR -->
   <section id="tab-extract" class="tab-view active">
     <div class="hero-title">
-      <h1>Save Any Video Offline</h1>
-      <p>YouTube Shorts, Reels, TikTok & Facebook — HD with Audio & Instant Vault</p>
+      <span class="hero-eyebrow">Free • No sign-up • HD + Audio</span>
+      <h1>Save any video <span class="hl">offline.</span></h1>
+      <p>Paste a link, pick your quality, and keep it forever — in your private Offline Vault, ready to play without internet.</p>
+      <div class="platform-chips" aria-label="Supported platforms">
+        <span>YouTube &amp; Shorts</span><span>TikTok</span><span>Instagram Reels</span><span>Facebook</span><span>X</span>
+      </div>
     </div>
-
     <div class="omnibox">
       <!-- FIX: a real <form> so Enter in the URL box submits Analyze reliably
            (the old keydown listener did not fire in every browser). -->
       <form class="input-row" id="analyzeForm" onsubmit="event.preventDefault(); analyzeLink();">
-        <input type="text" id="urlInput" placeholder="Paste YouTube, Facebook, TikTok, Instagram, or X link..." />
+        <input type="text" id="urlInput" placeholder="Paste your video link here..." aria-label="Video link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" />
         <button class="btn-primary" id="analyzeBtn" type="submit">Analyze</button>
       </form>
       <!-- Inline status: live feedback while analyzing / on error (no more silent hangs) -->
       <div id="statusBox" role="status" aria-live="polite"></div>
       <details class="cookie-drawer">
         <summary>🔐 Private Post / Login-Wall Bypass (Paste Netscape Cookies)</summary>
-        <textarea id="cookieInput" placeholder="# Netscape HTTP Cookie File... (Stored locally in your browser)"></textarea>
+        <textarea id="cookieInput" placeholder="# Netscape HTTP Cookie File... (Stored locally in your browser)" aria-label="Netscape cookies"></textarea>
+        <p class="cookie-note">Only needed for private or login-walled posts. Cookies stay in your own browser — never share them with anyone.</p>
       </details>
     </div>
-
+    <div class="feature-strip">
+      <div class="feature-card"><span class="f-icon" aria-hidden="true">🎬</span><div><h3>HD video + sound</h3><p>Phone-safe MP4 up to 1080p, audio always included.</p></div></div>
+      <div class="feature-card"><span class="f-icon" aria-hidden="true">🎵</span><div><h3>MP3, GIF &amp; trim</h3><p>Extract audio, make a GIF, or save only the best part.</p></div></div>
+      <div class="feature-card"><span class="f-icon" aria-hidden="true">💾</span><div><h3>Offline Vault</h3><p>Saved videos play offline — even in the Reels Feed.</p></div></div>
+    </div>
     <div class="skeleton" id="skeletonBox"></div>
     <!-- Empty state shown before any analysis -->
-    <div class="result-hint" id="resultHint">📥 Paste a link above to see preview, quality &amp; download options here.<br/>YouTube, TikTok, Facebook, Instagram &amp; X supported.</div>
+    <div class="result-hint" id="resultHint"><span class="hint-icon" aria-hidden="true">📥</span>Paste a link above to see preview, quality &amp; download options here.<br/>YouTube, TikTok, Facebook, Instagram &amp; X supported.</div>
     <div class="result-card" id="resultBox"></div>
-
     <footer class="app-footer">
       <h3>How it works</h3>
       <ol>
@@ -232,33 +204,28 @@
         <li>Pick MP4 / MP3 / GIF, quality and optional trim, then <b>Save to Offline Vault</b> or <b>Direct Download</b>.</li>
         <li>Saved videos play offline from the <b>Offline Vault</b> tab and in the <b>Reels Feed</b>.</li>
       </ol>
-      <p class="cold-note">⏱️ First use can take ~10 seconds — the free backend wakes up from sleep (Render cold start). Please wait, don't tap Analyze again.</p>
+      <p class="cold-note">⏱️ First analyze can take a few extra seconds while the free server wakes up. Please wait — don't tap Analyze again.</p>
     </footer>
   </section>
-
   <!-- TAB 2: OFFLINE VAULT -->
   <section id="tab-vault" class="tab-view">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="section-head">
       <h2>Offline Media Vault</h2>
       <span class="badge" id="vaultStats">0 Items</span>
     </div>
     <div class="vault-grid" id="vaultGrid"></div>
   </section>
-
   <!-- TAB 3: VERTICAL REELS FEED -->
   <section id="tab-reels" class="tab-view">
     <div class="reels-feed" id="reelsContainer"></div>
   </section>
 </div>
-
 <div id="toastContainer" aria-live="polite"></div>
-
-<nav class="bottom-nav">
+<nav class="bottom-nav" aria-label="Main">
   <button class="nav-btn active" onclick="switchTab('extract', this)">⬇ Extract</button>
   <button class="nav-btn" onclick="switchTab('vault', this)">💾 Offline Vault</button>
   <button class="nav-btn" onclick="switchTab('reels', this)">🎬 Reels Feed</button>
 </nav>
-
 <script src="app.js?v=34"></script>
 </body>
 </html>
