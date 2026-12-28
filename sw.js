@@ -1,4 +1,4 @@
-const CACHE_NAME = "save2offline-v22";
+const CACHE_NAME = "save2offline-v24";
 const ASSETS = ["./", "./index.html", "./app.js?v=34", "./manifest.json", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
