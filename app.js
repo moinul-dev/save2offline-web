@@ -39,6 +39,12 @@ document.getElementById("cookieInput").value = localStorage.getItem("s2o_cookies
 document.getElementById("cookieInput").addEventListener("input", (e) => {
   localStorage.setItem("s2o_cookies", e.target.value);
 });
+const clearCookiesBtn = document.getElementById("clearCookiesBtn");
+if (clearCookiesBtn) clearCookiesBtn.addEventListener("click", () => {
+  document.getElementById("cookieInput").value = "";
+  localStorage.removeItem("s2o_cookies");
+  showStatus("Saved cookies cleared from this browser.", "success");
+});
 
 // FIX (v26): Enter is handled by the <form> around the URL box in
 // index.html (onsubmit -> analyzeLink). The old keydown listener is gone:

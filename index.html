@@ -283,9 +283,9 @@
       <!-- Inline status: live feedback while analyzing / on error (no more silent hangs) -->
       <div id="statusBox" role="status" aria-live="polite"></div>
       <details class="cookie-drawer">
-        <summary>Private Post / Login-Wall Bypass (Paste Netscape Cookies)</summary>
+        <summary>Private post? Add your own cookies (optional)</summary>
         <textarea id="cookieInput" placeholder="# Netscape HTTP Cookie File... (Stored locally in your browser)" aria-label="Netscape cookies"></textarea>
-        <p class="cookie-note">Only needed for private or login-walled posts. Cookies stay in your own browser — never share them with anyone.</p>
+        <p class="cookie-note">Only needed for private or login-walled posts, and only ever use your own cookies. They are stored in your browser and sent to the Save2Offline server only with your own analyze/download request so it can fetch that post for you. Never share cookies with anyone else. <button type="button" id="clearCookiesBtn" class="btn-secondary" style="padding:4px 10px;">Clear saved cookies</button></p>
       </details>
     </div>
     <div class="feature-strip" id="features">
@@ -325,7 +325,9 @@
         <a href="/#how-it-works">How it works</a>
         <a href="/#faq">FAQ</a>
         <a href="/sitemap.xml">Sitemap</a>
+        <a href="https://moinulstudio.xyz/">Built by Moinul Studio</a>
       </nav>
+      <p style="margin-top:12px;">Free forever, no sign-up, no ads. Your Offline Vault stays in your own browser. Links you analyze are sent to the Save2Offline server only to fetch the video you asked for.</p>
     </section>
   </section>
   <!-- TAB 2: OFFLINE VAULT -->

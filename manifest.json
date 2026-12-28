@@ -3,11 +3,11 @@
   "short_name": "Save2Offline",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090B",
-  "theme_color": "#09090B",
+  "background_color": "#070b0a",
+  "theme_color": "#070b0a",
   "icons": [
     {
-      "src": "https://cdn-icons-png.flaticon.com/512/724/724933.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

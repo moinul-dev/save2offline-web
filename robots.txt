@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://save2offline-web.moinulislammohabbat723.workers.dev/sitemap.xml
+Sitemap: https://save2offline.moinulstudio.xyz/sitemap.xml
