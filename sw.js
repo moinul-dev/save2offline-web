@@ -1,5 +1,5 @@
-const CACHE_NAME = "save2offline-v24";
-const ASSETS = ["./", "./index.html", "./app.js?v=34", "./manifest.json", "./icon-512.png"];
+const CACHE_NAME = "save2offline-v25";
+const ASSETS = ["./", "./index.html", "./app.js?v=35", "./manifest.json", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
